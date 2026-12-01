@@ -11,14 +11,13 @@ name: CI
 #
 # pull_request は、既定の 3 つ（opened・synchronize・reopened）に ready_for_review を追加する（下書き
 # からレビュー準備完了の状態に変更した場合にレビューを実行する。検査・テスト・ビルドも実行し直す）。
-# workflow_dispatch は stable-release-healthcheck.yml が stable の取りこぼしを検知したときに main で
-# 起動する、リリース経路の入口である（build.yml の release ジョブが stable を公開し直す）。
+# workflow_dispatch は持たない（stable の取りこぼしは stable-release-healthcheck.yml が build.yml を直接
+# 呼んで公開し直す。失敗した実行を回し直すだけなら Actions 画面の Re-run で足りる）。
 on:
   push:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -31,6 +30,8 @@ permissions:
 # main への push は停止せず、順に実行する（main の commit はそれぞれ stable を公開するため）。待機して
 # いる実行は後の push で置き換えられるため、続けて push された main の commit の一部は実行されないことが
 # ある（呼び出す前の build.yml と同じ）。取りこぼした stable は stable-release-healthcheck.yml が補う。
+# stable-release-healthcheck.yml も build.yml を呼ぶジョブを main のグループ（ci-refs/heads/main）に
+# 入れて、ここと順に公開する。この式を変えたら、そちらの固定のグループ名も合わせる。
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

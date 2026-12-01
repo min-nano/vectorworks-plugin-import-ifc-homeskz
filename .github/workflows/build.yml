@@ -1,9 +1,10 @@
 name: Build plug-in
 
-# ci.yml から呼び出される（workflow_call）。起点のイベント（main への push・PR・stable の再公開の
-# workflow_dispatch）と concurrency は ci.yml が持つ（docs/development/ci/README.md）。
-# github.event_name・github.event・github.ref は呼び出し元（ci.yml）の実行のものがそのまま見える
-# ので、下のジョブの「PR なら dev・main なら stable」の振り分けは呼び出される前と変わらない。
+# ci.yml と stable-release-healthcheck.yml から呼び出される（workflow_call）。起点のイベント
+# （main への push・PR・stable の再公開のスケジュールと workflow_dispatch）と concurrency は呼び出し元が
+# 持つ（docs/development/ci/README.md）。github.event_name・github.event・github.ref は呼び出し元の
+# 実行のものがそのまま見えるので、下のジョブの「PR なら dev・それ以外なら stable」の振り分けは
+# 呼び出し元のイベントで決まる（stable-release-healthcheck.yml からは schedule / workflow_dispatch）。
 on:
   workflow_call:
 
@@ -49,7 +50,7 @@ jobs:
       # 同様に PR では GITHUB_REF_NAME が "<n>/merge" になるので head のブランチ名を使う。
       VW_BUILD_BRANCH: ${{ github.head_ref || github.ref_name }}
       # PR は dev プレリリースを公開するので dev チャンネルだけをビルドする（stable の
-      # バンドルはこの実行では決して公開されない）。main への push / 再ディスパッチは
+      # バンドルはこの実行では決して公開されない）。main への push / healthcheck の呼び出しは
       # stable リリースを公開するので stable だけ。
       VW_BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'dev' || 'stable' }}
       # 上のチャンネルに対応するバンドル名（署名・検査・パッケージの各ステップが使う）。
@@ -407,7 +408,7 @@ jobs:
       VW_SDK_URL: https://release.vectorworks.net/latest/Vectorworks/2026-NNA-eng-mac-SDK.zip
       VW_SDK_DIR: ${{ github.workspace }}/vw-sdk
       VW_SDK_CACHE_KEY: vw-sdk-2026-NNA-mac-v3
-      # PR は dev、それ以外（main への push / 再ディスパッチ）は stable。
+      # PR は dev、それ以外（main への push / healthcheck の呼び出し）は stable。
       VW_BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'dev' || 'stable' }}
       # clang-tidy の結果キャッシュ（scripts/clang-tidy-sdk.sh -c）。翻訳単位の入力が
       # 前と同じなら解析ごと省く——このジョブは PR の待ち時間そのものなので、
@@ -638,15 +639,17 @@ jobs:
   #   main -> refresh the rolling "stable" release with the min-nano_structure bundle.
   #   PR   -> refresh a per-branch "dev-<branch>" prerelease with min-nano_structureDev.
   # Rolling tags are deleted and recreated so they always point at this build.
-  # 公開する対象が無い実行（フォーク PR / main 以外での workflow_dispatch）では、
+  # 公開する対象が無い実行（フォーク PR / main 以外での workflow_dispatch・schedule）では、
   # 下の job-level if でジョブごとスキップする。
   release:
     needs: [build-mac, build-windows, tidy-mac, tidy-windows]
 
     # 公開できる実行でだけジョブを起動する。公開に至る組み合わせは次の 2 つだけ
     # なので、ここで先に振り分ける:
-    #   - main への push / main での workflow_dispatch → stable リリース
-    #   - 同一リポジトリのブランチから出た PR         → dev-<branch> プレリリース
+    #   - main への push / main での workflow_dispatch・schedule → stable リリース
+    #     （workflow_dispatch・schedule は stable-release-healthcheck.yml が stable の
+    #     取りこぼしを公開し直すときのもの）
+    #   - 同一リポジトリのブランチから出た PR → dev-<branch> プレリリース
     # フォーク PR の GITHUB_TOKEN は読み取り専用でリリースを作れないため除外する。
     # ジョブがスキップされてもチェックの結論は skipped（＝失敗ではない）なので、
     # ブランチ保護や ci-wait の判定には影響しない。
@@ -659,7 +662,8 @@ jobs:
     if: >-
       (github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository)
-      || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      || github.event_name == 'schedule')
       && github.ref == 'refs/heads/main')
 
     runs-on: ubuntu-latest
@@ -702,9 +706,9 @@ jobs:
         run: ls -l dist
 
       - name: Publish stable release (main)
-        # Runs on a push to main, and on a manual/scheduled re-dispatch of this
-        # workflow on main (the health-check workflow uses that to republish a
-        # stable release that was missed — see stable-release-healthcheck.yml).
+        # Runs on a push to main, and when stable-release-healthcheck.yml (scheduled
+        # or dispatched by hand) calls this workflow on main to republish a stable
+        # release that was missed.
         # ジョブ側の if が「main への push / dispatch」か「同一リポジトリの PR」の
         # どちらかにすでに絞っているので、ここは PR かどうかで振り分けるだけでよい
         # （同じ条件を 2 か所に書かない）。

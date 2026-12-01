@@ -9,7 +9,7 @@
 ## 起点（`ci.yml`）と必須のチェック
 
 `build.yml`・`lint.yml`・`test.yml` は単独では起動せず、`.github/workflows/ci.yml` が
-呼び出します（`workflow_call`）。起点のイベント（`main` への push・PR・`workflow_dispatch`）と
+呼び出します（`workflow_call`）。起点のイベント（`main` への push・PR）と
 `concurrency`（PR では新しい push が実行中のものを停止し、`main` では停止しない）は
 `ci.yml` だけが持ちます。
 
@@ -107,24 +107,28 @@ PR も、マージ ref が新しい `main` に対して再生成された時点�
 
 `.github/workflows/stable-release-healthcheck.yml` はスケジュール（6 時間ごと）で
 安全網として実行されます。公開済みの `stable` リリースが `main` の先頭からずれている
-場合 — つまり stable の公開を取りこぼした場合 — `main` で `ci.yml` を再ディスパッチ
-して再ビルド・再公開します（`build.yml` は `ci.yml` からしか呼べないため。検査とテストも
-もう一度走りますが、害はありません）。スケジュール起動のワークフローはデフォルトブランチから
+場合 — つまり stable の公開を取りこぼした場合 — `main` で `build.yml` を呼び出して
+（`workflow_call`）再ビルド・再公開します。呼び出すジョブは `ci.yml` の `main` の実行と同じ
+`concurrency` のグループ（`ci-refs/heads/main`）に入れ、main への push のビルドと 1 つずつ順に
+公開します（グループ名は固定で書いているので、`ci.yml` の式を変えたら合わせます）。呼び出された
+`build.yml` から見えるイベントは `schedule` / `workflow_dispatch` なので、`release` ジョブは
+`main` でのこの 2 つも stable の公開の対象にしています。スケジュール起動のワークフローはデフォルトブランチから
 実行されるため、`main` にマージされて初めて有効になります。
 
 ## 手動ディスパッチ（`workflow_dispatch`）を持つワークフロー
 
 「Run workflow」ボタンは**必要なものにだけ**付けています。PR とマージで自動的に走る
-チェック系（`codeql.yml`）は手動起動する用途が無く、失敗した
+`ci.yml` と `codeql.yml` は手動起動する用途が無く、失敗した
 実行を回し直したいだけなら Actions 画面の **Re-run** で足りるためディスパッチを持ちません。
-`lint.yml` / `test.yml` / `build.yml` / `review.yml` は `ci.yml` から呼ばれるだけで、単独では起動しません。
+`lint.yml` / `test.yml` / `build.yml` / `review.yml` は `workflow_call` だけを持ち、単独では起動しません
+（`build.yml` は `ci.yml` と `stable-release-healthcheck.yml` から、他は `ci.yml` から呼ばれます）。
 
 | ワークフロー | 手動ディスパッチ | 理由 |
 | --- | :---: | --- |
-| `ci.yml` | あり | `stable-release-healthcheck.yml` が stable の取りこぼしを検知して再ディスパッチする（リリース経路。`build.yml` の `release` ジョブが stable を公開し直す） |
 | `stable-release-healthcheck.yml` | あり | 6 時間の次回スケジュールを待たずに stable のずれを直したいとき |
 | `ci-debug.yml` | あり（専用） | 手動ディスパッチ**のみ**で起動する調査用ワークフロー |
-| `lint.yml` / `test.yml` / `build.yml` / `review.yml` | なし | `ci.yml` から呼ばれる（`workflow_call`） |
+| `lint.yml` / `test.yml` / `build.yml` / `review.yml` | なし | `ci.yml`（`build.yml` は `stable-release-healthcheck.yml` からも）に呼ばれる（`workflow_call`） |
+| `ci.yml` | なし | push / PR で自動的に走る（失敗の回し直しは Re-run） |
 | `codeql.yml` | なし | push / PR と週次スケジュールで自動的に走る |
 | `cleanup-dev-release.yml` | なし | PR のクローズ（`pull_request` の `closed`）専用 |
 | `review-draft.yml` | なし | 下書きに戻した・下書きへ push したときに、自動レビューの以前の Approve を取り下げる |
