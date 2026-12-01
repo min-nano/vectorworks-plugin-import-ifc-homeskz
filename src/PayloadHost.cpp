@@ -263,22 +263,32 @@ namespace HomeskzIfcImport
 		return true;
 	}
 
+	// 例外を投げないよう、全体を try で囲む。std::filesystem::path は、Windows では文字列を
+	// 変換できないと例外（system_error）を投げ、error_code を受け取る remove もその変換までは
+	// 守らない。メッセージの組み立ても確保に失敗しうる。
 	bool RemoveFileAt(const std::string& path, std::string& error)
 	{
-		error.clear();
-		std::error_code ec;
-		const bool removed = std::filesystem::remove(path, ec);
-		if (ec)
+		try
 		{
-			error = "削除に失敗しました（" + path + "）: " + ec.message();
+			error.clear();
+			std::error_code ec;
+			const bool removed = std::filesystem::remove(path, ec);
+			if (ec)
+			{
+				error = "削除に失敗しました（" + path + "）: " + ec.message();
+				return false;
+			}
+			if (!removed)
+			{
+				error = "そのファイルはありませんでした（" + path + "）";
+				return false;
+			}
+			return true;
+		}
+		catch (...)
+		{
 			return false;
 		}
-		if (!removed)
-		{
-			error = "そのファイルはありませんでした（" + path + "）";
-			return false;
-		}
-		return true;
 	}
 
 	bool IsModuleStillLoaded(const std::string& path)

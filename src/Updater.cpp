@@ -115,6 +115,8 @@ namespace
 			cmd += " " + ShellQuote(a);
 		cmd += " 2>/dev/null";
 
+		// 同梱スクリプトを実行するために、意図してシェルを経由する（引数は ShellQuote 済み）。
+		// NOLINTNEXTLINE(bugprone-command-processor)
 		FILE* pipe = ::popen(cmd.c_str(), "r");
 		if (pipe == nullptr)
 			return false;
@@ -222,6 +224,8 @@ namespace
 			cmd += " " + CmdQuote(a);
 		cmd += " 2>NUL";
 
+		// 同梱スクリプトを実行するために、意図してシェルを経由する（引数は CmdQuote 済み）。
+		// NOLINTNEXTLINE(bugprone-command-processor)
 		FILE* pipe = ::_popen(cmd.c_str(), "r");
 		if (pipe == nullptr)
 		{

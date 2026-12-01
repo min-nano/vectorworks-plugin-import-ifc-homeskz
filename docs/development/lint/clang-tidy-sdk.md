@@ -71,7 +71,14 @@ PCH が使えず（`VW_ENABLE_PCH`）、1 翻訳単位ごとに SDK のアンブ
 ランナーイメージが要求をさらに上げたら、`LLVM_MIN_MAJOR` と `LLVM_CHOCO_VERSION` を合わせて
 上げます（下限より古い LLVM しか無ければ、パースエラーの山ではなくその旨のメッセージで失敗します）。
 clang-tidy の版は結果キャッシュの鍵に入っているので、使う LLVM が変わると最初の 1 回は全てを
-解析し直します。Ninja も同様にイメージに入っているものを使います。
+解析し直します。
+
+`tidy-windows` の clang-tidy は他のジョブ（clang 18）より新しいので、clang-tidy 19 以降に加わった
+検査のうち本リポジトリで指摘の出るものは `.clang-tidy` で無効にしています（一覧と理由は
+`.clang-tidy` の注釈）。有効にしたままだと Windows のジョブだけがその規則を課し、同じソースが
+Linux・macOS では通って Windows でだけ落ちるためです。固定している clang を上げるときに、全ての
+ジョブでまとめて有効にします。clang 18 にもある検査が新しい版で検出を広げた場合（
+`bugprone-exception-escape` など）は、無効にせず、指摘に従って直します。Ninja も同様にイメージに入っているものを使います。
 
 `tidy-windows` に vcvars（`msvc-dev-cmd`）のステップもありません。clang-cl は MSVC
 ツールチェインと Windows SDK をレジストリ／vswhere から自力で見つけるので、`INCLUDE` /
