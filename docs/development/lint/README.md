@@ -3,7 +3,7 @@
 （このフォルダのページの一覧は[開発ガイドの目次「Lint」](../../DEVELOPMENT.md#lint)）
 
 `.github/workflows/lint.yml` が、`main` への push とすべての PR で
-コーディング規則を機械的に強制します。対象は C/C++ ソースにとどまらず、
+コーディング規則を機械的に強制します（起点は `ci.yml`。[CI](../ci/README.md)）。対象は C/C++ ソースにとどまらず、
 **CMake ビルドファイル・GitHub ワークフロー・シェルスクリプト、そしてすべての
 テキストファイルの空白／文字コード**まで、それぞれ専用のフォーマッタ／リンタで
 チェックします。原因を切り分けやすいよう、チェックごとに独立したジョブに
@@ -34,8 +34,13 @@ C/C++ を対象とするジョブ:
 - **`actionlint`** — ワークフロー YAML 自体（構文・式・参照アクション・ランナー
   ラベル）を検証し、同梱の **shellcheck** で各 `run:` のインラインスクリプトも
   静的解析します。
-- **`shellcheck`** — `scripts/` 配下のスタンドアロンなシェルスクリプトを解析
-  します（ワークフロー内のインラインスクリプトは actionlint が担当）。
+- **`shellcheck`** — `scripts/` 配下のスタンドアロンなシェルスクリプト（自動レビューの
+  `scripts/review/*.sh` を含む）を解析します（ワークフロー内のインラインスクリプトは
+  actionlint が担当）。
+- **`ruff`** — 自動レビューのスクリプト（`scripts/review/review.py`）の整形の確認と静的解析
+  です。規則は ruff の既定のまま、桁数（100）だけを `scripts/review/ruff.toml` に書いています。
+  `scripts/` の他の Python（`tidy-cache-key.py`・`mcp/vw-mcp-server.py` など）は対象にしません
+  （[自動レビュー](../ci/pr-review.md)）。
 - **`psscriptanalyzer`**（PSScriptAnalyzer）— Windows 版アップデータとインストーラ
   （`scripts/*.ps1`）の PowerShell 静的解析です。未承認の動詞・未使用パラメータ・危険な null 比較など
   バグを招きやすいパターンを検出します。clang-tidy（`src/` の実ロジックのみ）や
@@ -73,7 +78,7 @@ SDK 依存コード（`src/draw/` ほか）へ同じ規則をかけるジョブ�
 ```bash
 scripts/lint.sh          # チェックのみ（違反があれば非ゼロ終了）
 scripts/lint.sh --fix    # その場で自動修正（clang-format -i / clang-tidy --fix /
-                         # cmake-format -i / PSScriptAnalyzer -Fix）。残りは検査のみ
+                         # cmake-format -i / PSScriptAnalyzer -Fix / ruff）。残りは検査のみ
 ```
 
 `scripts/lint.sh` は CI と同じ全ツールを走らせ、未インストールのツールは

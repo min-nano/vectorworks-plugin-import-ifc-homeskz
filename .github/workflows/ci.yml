@@ -1,0 +1,89 @@
+name: CI
+
+# 検査・テスト・ビルド（とリリース）と、PR の自動レビューの起点（docs/development/ci/README.md）。
+# lint.yml・test.yml・build.yml を呼び出し（workflow_call）、それらの結果を result（必須のチェック）に
+# 集約する。PR では result が終了した後に自動レビュー（review.yml）を呼び出す（needs）。
+# 1 つのワークフローにまとめるのは、ワークフローを跨ぐ needs は記述できず、自動レビューが検査・テスト・
+# ビルドの完了を待つには Actions の API を繰り返し取得する必要があったためである
+# （docs/development/ci/pr-review.md）。呼び出すのはこのワークフローのみとし、呼び出されたワーク
+# フローは他を呼び出さない（構成を 1 段に保つ）。codeql.yml は週次のスケジュールでも走り、必須の
+# チェックではなくコードスキャンのルールで扱われるので、ここには含めない。
+#
+# pull_request は、既定の 3 つ（opened・synchronize・reopened）に ready_for_review を追加する（下書き
+# からレビュー準備完了の状態に変更した場合にレビューを実行する。検査・テスト・ビルドも実行し直す）。
+# workflow_dispatch は stable-release-healthcheck.yml が stable の取りこぼしを検知したときに main で
+# 起動する、リリース経路の入口である（build.yml の release ジョブが stable を公開し直す）。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# PR では新しい push が実行中のもの（自動レビューを含む）を停止する（古い head の dev プレリリースと
+# レビューに意味は無い。dev プレリリースの削除と作り直しはブランチごとに冪等なので、公開の途中で停止
+# しても、停止させた新しい実行が公開し直す。自動レビューは PR に書き込むジョブを分けているため、
+# レビューの途中で停止しても判定は残らない）。PR のグループは github.ref ではなく PR 番号で構成する。
+#
+# main への push は停止せず、順に実行する（main の commit はそれぞれ stable を公開するため）。待機して
+# いる実行は後の push で置き換えられるため、続けて push された main の commit の一部は実行されないことが
+# ある（呼び出す前の build.yml と同じ）。取りこぼした stable は stable-release-healthcheck.yml が補う。
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# 呼び出したジョブのチェックの名前は「<ここのジョブの ID> / <呼び出したジョブの名前>」となる
+# （「build / build-mac」など）。必須のチェックは、それらを集約する result とする。
+jobs:
+  lint:
+    uses: ./.github/workflows/lint.yml
+
+  test:
+    uses: ./.github/workflows/test.yml
+    # coverage ジョブが PR にカバレッジの表をコメントする。呼び出したワークフローの権限は、ここで
+    # 与えた範囲に限られる。
+    permissions:
+      contents: read
+      pull-requests: write
+
+  build:
+    uses: ./.github/workflows/build.yml
+    # release ジョブが stable / dev-<branch> のリリースを公開する。
+    permissions:
+      contents: write
+
+  # 上の全ての結果を 1 つのチェックに集約する（必須のチェックは、これのみとする。呼び出した
+  # ワークフローのジョブを個別に必須とすると、名前を変えるたびにルールセットを変更する必要があり、
+  # 行列のジョブ（tidy-mac (1) など）やスキップされうるジョブ（release）は、そのままでは必須に
+  # できないため）。全てが success であることを確認する（build.yml の中で release がスキップされても、
+  # 他のジョブが成功していれば build の結果は success となる）。always() にするのは、前のジョブが
+  # 失敗・中止した場合に、このジョブまでスキップされて成功として扱われないようにするため。
+  result:
+    needs: [lint, test, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e 'all(to_entries[]; .value.result == "success")' <<<"$RESULTS" > /dev/null
+
+  review:
+    # PR のみ。検査・テスト・ビルドの成否（result）に関わらず呼び出し（成功しなかった場合は、以前の
+    # Approve の取り下げのため）、成否は checks で渡す。取り消された場合（新しい push など）は呼び出さない。
+    needs: result
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/review.yml
+    # review.yml の各ジョブの権限の和（review ジョブの読み取りと WIF・verdict ジョブの書き込み）。各
+    # ジョブは、その内の必要なもののみを持つ。
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      id-token: write
+    with:
+      checks: ${{ needs.result.result == 'success' && 'passed' || 'failed' }}

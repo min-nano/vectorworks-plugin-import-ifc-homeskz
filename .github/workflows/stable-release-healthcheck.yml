@@ -1,10 +1,12 @@
 name: Stable release health check
 
-# Safety net for the "stable" release. build.yml publishes it on every push to
+# Safety net for the "stable" release. ci.yml (its build.yml call) publishes it on every push to
 # main, retrying through transient GitHub API outages. If every retry still
 # fails, the stable release silently falls behind main. This scheduled job
 # compares the published stable release to the tip of main and, when they have
-# drifted apart, re-dispatches build.yml on main to rebuild and republish.
+# drifted apart, re-dispatches ci.yml on main to rebuild and republish. (build.yml
+# is only callable from ci.yml — workflow_call — so ci.yml is the dispatch entry;
+# the rerun also repeats lint and test, which is harmless.)
 #
 # NOTE: scheduled workflows only run from the copy of this file on the default
 # branch, so this becomes active once merged to main.
@@ -14,7 +16,7 @@ on:
     - cron: "0 */6 * * *"
   workflow_dispatch:
 
-# Read the repo + release; dispatch build.yml.
+# Read the repo + release; dispatch ci.yml.
 permissions:
   contents: read
   actions: write
@@ -46,7 +48,7 @@ jobs:
           # Don't pile on if a build for main is already running (e.g. the normal
           # post-push build is still in flight) — it will publish on its own.
           active="$(gh run list --repo "$GITHUB_REPOSITORY" \
-            --workflow build.yml --branch main \
+            --workflow ci.yml --branch main \
             --json status -q '[.[] | select(.status=="in_progress" or .status=="queued")] | length' \
             2>/dev/null || echo 0)"
           if [ "${active:-0}" -gt 0 ]; then
@@ -54,5 +56,5 @@ jobs:
             exit 0
           fi
 
-          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref main
-          echo "Dispatched build.yml on main."
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
+          echo "Dispatched ci.yml on main."

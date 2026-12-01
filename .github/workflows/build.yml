@@ -1,42 +1,17 @@
 name: Build plug-in
 
+# ci.yml から呼び出される（workflow_call）。起点のイベント（main への push・PR・stable の再公開の
+# workflow_dispatch）と concurrency は ci.yml が持つ（docs/development/ci/README.md）。
+# github.event_name・github.event・github.ref は呼び出し元（ci.yml）の実行のものがそのまま見える
+# ので、下のジョブの「PR なら dev・main なら stable」の振り分けは呼び出される前と変わらない。
 on:
-  # Only main builds on push — it is the protected default branch. Feature work
-  # always lives in a pull request, which is what builds those branches (and
-  # publishes their dev prerelease). This keeps a branch-with-an-open-PR from
-  # building twice (once for the push, once for the PR).
-  push:
-    branches: [main]
-  pull_request:
-  # このワークフローだけは workflow_dispatch を残す。stable リリースの取りこぼしを
-  # 検知した stable-release-healthcheck.yml が `gh workflow run build.yml --ref main`
-  # で再ディスパッチして stable を再公開するため、リリース経路に必要な入口である
-  # （lint / test / codeql の手動ディスパッチは誰も使っておらず、単なる「再実行」なら
-  # Actions 画面の Re-run で足りるので削除した）。手で調査を回したいときは
-  # ci-debug.yml を使う。
-  workflow_dispatch:
+  workflow_call:
 
 # Least privilege by default: the build jobs only check out the code and upload
 # artifacts, so they get read-only access. The one job that needs to write
 # (publishing the GitHub Release) requests contents: write on itself instead.
 permissions:
   contents: read
-
-# One build per ref. On a pull request a new push cancels the in-flight build
-# for that PR: only the latest commit's dev prerelease matters, so racing an
-# outdated build to completion just wastes runner time. The delete+recreate of
-# the "dev-<branch>" prerelease is per-branch and idempotent, so a cancel mid-
-# publish is harmless — the newer run that triggered the cancellation republishes
-# the prerelease for its (newer) commit, and state converges to the latest push.
-#
-# On main we deliberately do NOT cancel (cancel-in-progress is false for push /
-# workflow_dispatch): every commit to main publishes its own stable release, so
-# each build must run to completion and none may be superseded. The group is
-# per-ref (refs/pull/<n>/merge is unique per PR, refs/heads/main for main), so
-# one branch's build never cancels another's.
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-mac:

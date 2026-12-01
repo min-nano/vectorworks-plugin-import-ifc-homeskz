@@ -1,6 +1,6 @@
 # CI の完了待ち（`scripts/ci-wait.sh`）
 
-PR やブランチの CI（`build.yml` / `lint.yml` / `test.yml` …）が終わるのを待つ道具です。
+PR やブランチの CI（`ci.yml` が呼ぶ `build.yml` / `lint.yml` / `test.yml` …）が終わるのを待つ道具です。
 対象のチェックが全部終わった**瞬間に exit** し、最終行に結果を出します。**完了した瞬間に
 exit するプロセスをバックグラウンドで走らせる**と、その終了をハーネスが通知するので、exit が
 そのまま完了通知になります。クラウドのセッションで PR を購読していれば、その PR の CI の完了
@@ -39,8 +39,15 @@ Bash(run_in_background: true):
 
 **`success` をそのまま信用しない。** `--pr` は「その sha に登録されているチェック」を参照するので、
 `ci-debug`（`workflow_dispatch`）の `debug` チェックしか無い状態でも `success` を返します。
-並んだチェック名を読み、`build-mac` / `build-windows` / `clang-tidy` / `test` … があることを
-確かめてください（**`debug` だけなら本来の CI は走っていない**）。
+並んだチェック名を読み、`result` / `build / build-mac` / `lint / clang-tidy` / `test / test` … が
+あることを確かめてください（**`debug` だけなら本来の CI は走っていない**）。
+
+**レビュー準備完了の PR では、自動レビュー（`review / review`・`review / verdict`）も待ちます。**
+自動レビューは `ci.yml` の中で `result` の後に走るためです（[自動レビュー](pr-review.md)）。
+レビューが最後まで終わらなかったときなどに `review / verdict` が失敗すると、結果は `failure`
+になります。そのときは並んだチェックのうち `result` が成功しているかを見て、CI（検査・
+テスト・ビルド）の失敗か、自動レビューの失敗かを分けてください。下書きの PR では自動
+レビューは走りません（`review / setup` だけが走ります）。
 
 **CI が始まらない（`no-checks`・PR の Checks が 0 のまま）ときに疑う順序**（どれも「必ず
 そうなる」規則ではないので、断定して報告しないこと）:
