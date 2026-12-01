@@ -55,14 +55,23 @@ PCH が使えず（`VW_ENABLE_PCH`）、1 翻訳単位ごとに SDK のアンブ
 `main` が stable 側を解析するので、パイプライン全体では両方が解析されます。
 
 バージョンについて: SDK 非依存の `lint.yml` と `tidy-mac` は clang 18 に固定して
-います。`tidy-windows` だけは**ランナーイメージに入っている LLVM**（20 以上であることを
-ジョブが確かめる）をそのまま使います — ランナーの MSVC 標準ライブラリヘッダが「Clang 20 以降」を要求する
-（`static_assert` と Clang 20 の組み込み関数を使う）ため、clang-cl / clang-tidy が
-それを解析できる新しさである必要があるからです。以前は `choco install llvm` で最新版を
-入れ直していましたが、実測すると**既に入っているものの入れ直しに毎回 11〜31 秒**かかるだけだった
-ので、インストールはやめてバージョンが 20 以上であることを確認するだけにしました
-（将来ランナーの LLVM が MSVC ヘッダの要求より古くなったら、パースエラーの山ではなく
-その旨のメッセージで失敗します）。Ninja も同様にイメージに入っているものを使います。
+います。`tidy-windows` は、ランナーの MSVC 標準ライブラリヘッダが要求する版（`LLVM_MIN_MAJOR`。
+現在は 22）以上の LLVM を使います。ヘッダが古い Clang を `static_assert`（`error STL1000`）で拒み、
+その版の組み込み関数を使うため、clang-cl / clang-tidy がそれを解析できる新しさである必要がある
+からです。使う LLVM は「Select an LLVM new enough for the runner's MSVC headers」の段が次の順に
+選び、`LLVM_BIN` として後の段へ渡します。
+
+1. ランナーイメージに入っている LLVM（`C:\Program Files\LLVM`）
+2. Visual Studio に同梱の LLVM（`VC\Tools\Llvm\x64\bin`。vswhere で探す）
+3. どちらも古ければ、`LLVM_CHOCO_VERSION` に固定した版を `choco` で入れる
+
+3 を常に行わないのは、以前 `choco install llvm` で毎回入れ直していたとき、実測で**既に入っている
+ものの入れ直しに毎回 11〜31 秒**かかっていたためです。ランナーイメージ 20261111 で MSVC が 14.52
+（Clang 22 以上を要求）になった一方、イメージの LLVM は 20 のままだったため、3 を加えました。
+ランナーイメージが要求をさらに上げたら、`LLVM_MIN_MAJOR` と `LLVM_CHOCO_VERSION` を合わせて
+上げます（下限より古い LLVM しか無ければ、パースエラーの山ではなくその旨のメッセージで失敗します）。
+clang-tidy の版は結果キャッシュの鍵に入っているので、使う LLVM が変わると最初の 1 回は全てを
+解析し直します。Ninja も同様にイメージに入っているものを使います。
 
 `tidy-windows` に vcvars（`msvc-dev-cmd`）のステップもありません。clang-cl は MSVC
 ツールチェインと Windows SDK をレジストリ／vswhere から自力で見つけるので、`INCLUDE` /
