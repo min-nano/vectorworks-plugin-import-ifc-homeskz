@@ -240,8 +240,7 @@ namespace HomeskzIfcImport
 	std::string TempDirectory();
 	char PathSeparator();
 
-	// ファイルの複製と削除（失敗したら false ＋ 理由）。RemoveFileAt は例外を投げない
-	// （Payload のデストラクタから unload 経由で呼ばれるため）。
+	// ファイルの複製と削除（失敗したら false ＋ 理由）。
 	bool CopyFileTo(const std::string& from, const std::string& to, std::string& error);
 	bool RemoveFileAt(const std::string& path, std::string& error);
 

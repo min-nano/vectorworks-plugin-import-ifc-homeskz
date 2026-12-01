@@ -263,32 +263,22 @@ namespace HomeskzIfcImport
 		return true;
 	}
 
-	// 例外を投げないよう、全体を try で囲む。std::filesystem::path は、Windows では文字列を
-	// 変換できないと例外（system_error）を投げ、error_code を受け取る remove もその変換までは
-	// 守らない。メッセージの組み立ても確保に失敗しうる。
 	bool RemoveFileAt(const std::string& path, std::string& error)
 	{
-		try
+		error.clear();
+		std::error_code ec;
+		const bool removed = std::filesystem::remove(path, ec);
+		if (ec)
 		{
-			error.clear();
-			std::error_code ec;
-			const bool removed = std::filesystem::remove(path, ec);
-			if (ec)
-			{
-				error = "削除に失敗しました（" + path + "）: " + ec.message();
-				return false;
-			}
-			if (!removed)
-			{
-				error = "そのファイルはありませんでした（" + path + "）";
-				return false;
-			}
-			return true;
-		}
-		catch (...)
-		{
+			error = "削除に失敗しました（" + path + "）: " + ec.message();
 			return false;
 		}
+		if (!removed)
+		{
+			error = "そのファイルはありませんでした（" + path + "）";
+			return false;
+		}
+		return true;
 	}
 
 	bool IsModuleStillLoaded(const std::string& path)
@@ -361,10 +351,25 @@ namespace HomeskzIfcImport
 		}
 	} // namespace
 
+	// デストラクタから例外を出さない（出すと std::terminate で Vectorworks ごと終了する）。
+	// unload が呼ぶ後片付け（FreeLibrary の失敗の文言の組み立て・一時ファイルの削除）は、
+	// 文字列の確保や Windows でのパスの変換で例外を投げうる。ここでは片付けを諦めて続ける
+	// （一時ファイルは世代ごとに名前が違うので、残っても次回に影響しない）。
+	//
+	// NOLINTBEGIN(bugprone-empty-catch): 片付けを諦めて続けるのが**この場所では正しい**
+	// 振る舞い（デストラクタからは失敗を伝える先が無い）。例外の握り潰しを禁じる規則を
+	// ここだけ無効にする。
 	Payload::~Payload()
 	{
-		this->unload();
+		try
+		{
+			this->unload();
+		}
+		catch (...)
+		{
+		}
 	}
+	// NOLINTEND(bugprone-empty-catch)
 
 	bool Payload::load(void* callbacks, std::string& error)
 	{
