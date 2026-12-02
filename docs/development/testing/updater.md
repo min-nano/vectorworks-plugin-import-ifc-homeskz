@@ -7,13 +7,11 @@
    関数）を関数単位でテストします。
 2. **`UpdaterFlowTests`** … 更新フロー本体（`RunStableUpdateCheckWith` /
    `RunDevUpdateCheckWith`、`src/UpdaterFlow.cpp`）を、**フェイクの `IUpdaterHost`**
-   越しに丸ごと動かして、分岐とダイアログ文言まで検証します（後述）。**3 つの入口の
-   違い**（`UpdateCheckKind` の `Manual` / `Silent` と、MCP の入口）もここで押さえます
+   越しに丸ごと動かして、分岐とダイアログ文言まで検証します（後述）。**2 つの入口の
+   違い**（`UpdateCheckKind` の `Manual` / `Silent`）もここで押さえます
    ——手で押した確認（`Manual`）は最新・オフラインを必ず伝えてブランチ選択を出す、
-   取り込みのついで（`Silent`）は通知なしに同じブランチのビルドだけ取得して尋ねる。MCP の
-   `vw_update` が通る `RemoteDevUpdateWith`（M38）は
-   **ダイアログを 1 枚も出さず結末を値で返す**こと（名指ししたブランチの最新を入れること・
-   殻まで変わったらアンロードせず `NeedsRestart` を返すこと）も押さえます。加えて **どの入口も
+   取り込みのついで（`Silent`）は通知なしに同じブランチのビルドだけ取得して尋ねる。
+   加えて **どの入口も
    「いま」をディスクに入っているビルドで決める**こと（`q-dev` の `installed=` /
    `installed-branch=`。M26）——殻にコンパイルされた sha を基準にすると本体だけを入れ替えた
    あと同じビルドを毎周入れ直し、**殻のブランチを基準にすると、手で別のブランチのビルドへ
@@ -34,10 +32,7 @@
    `http_reason` と、それを `error=` の 1 行へ添える経路。M27）——GitHub の API 制限を
    ほかの HTTP エラーと区別し、いつ戻るかまで言うこと・403 でも残り回数があれば制限と
    言い切らないこと・応答ヘッダを大文字小文字を問わず（リダイレクトで塊が複数並んでも）
-   読めることを押さえます。**`q-pr-state`**（ブランチごとに PR が開いているか。実機テストの
-   一時ファイルの片付けが使う）は、開いている PR が 1 つでもあれば `open`・PR が無ければ
-   `none`・尋ねられなければ `error` で、**閉じたと言い切れないものを `closed` にしない**ことを
-   押さえます。
+   読めることを押さえます。
 5. **`UpdaterScriptTestsPs`** … その Windows 版 `scripts/vw-update.ps1` を、同じ発想で
    `Invoke-GH` / `Invoke-WebRequest` を差し替えて検証します（`tests/vw-update.Tests.ps1`。
    [スクリプトのテスト](updater-scripts.md)）。理由の文面の生成（`Get-ApiFailureReason`。M27）も mac 側と同じ観点で押さえます

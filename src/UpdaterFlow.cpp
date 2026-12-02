@@ -9,11 +9,10 @@
 //
 //	**いつ実行されるか。**
 //	  * メニューコマンド「アップデータを確認」……… UpdateCheckKind::Manual
-//	  * 取り込みコマンド・実機テストに付随して …… UpdateCheckKind::Silent
+//	  * 取り込みコマンドに付随して ……………… UpdateCheckKind::Silent
 //	の入口から呼ばれる。異なるのは**どの場面で利用者へ表示するか**だけで（UpdaterHost.h の
 //	UpdateCheckKind）、更新があるときの流れ——インストールして、要るなら再起動——は同じで
-//	ある。もう 1 つ、MCP の `vw_update` から呼ばれる RemoteDevUpdateWith があり、こちらは
-//	ダイアログを 1 枚も出さずに結末を値で返す（M38）。以前は Vectorworks の起動時
+//	ある。以前は Vectorworks の起動時
 //	（プラグインの読み込み中）に 1 度きり実行していた。
 //
 
@@ -316,83 +315,5 @@ namespace HomeskzIfcImport
 		// 新しいビルドで取り込むつもりでいる）。
 		host.Inform("インストールに失敗しました。", err);
 		return false;
-	}
-
-	// -----------------------------------------------------------------------
-	// MCP の `vw_update` 向け（M38）。意図は UpdaterHost.h の RemoteDevUpdateWith 参照。
-	// **host の Inform / Ask / PickBuild / Restart は呼ばない**——結末はすべて値で返す
-	// （再起動するかは要求した側が決める。src/Extensions/ExtMcpPalette.cpp）。
-	RemoteUpdateResult RemoteDevUpdateWith(IUpdaterHost& host, const std::string& shellBranch,
-										   const std::string& shellCommit,
-										   const std::string& runningShellId,
-										   const std::string& wantedBranch)
-	{
-		RemoteUpdateResult result;
-		std::string out;
-		if (!host.RunScript({"q-dev"}, out))
-		{
-			result.outcome = RemoteUpdateOutcome::CheckFailed;
-			result.message = "アップデータを起動できませんでした。";
-			return result;
-		}
-		const std::string scriptError = ValueOf(out, "error");
-		if (!scriptError.empty())
-		{
-			result.outcome = RemoteUpdateOutcome::CheckFailed;
-			result.message = scriptError;
-			return result;
-		}
-
-		// いまインストールされている版（ディスク上）。**ブランチも sha もディスクから読む**
-		// （UpdaterHost.h）。
-		CurrentDevBuild const current = ResolveCurrentDevBuild(out, shellBranch, shellCommit);
-		result.previous = current.commit;
-		result.branch = wantedBranch.empty() ? current.branch : wantedBranch;
-
-		// そのブランチのビルドが 1 つも無ければ、名指しの誤り（UpdaterHost.h）。いま
-		// インストールされているビルドも数える——それしか無いのは「新しいビルドが無い」である。
-		std::vector<DevBuild> const all = ParseDevBuilds(out);
-		if (FindDevBuildForBranch(all, result.branch) < 0)
-		{
-			result.outcome = RemoteUpdateOutcome::NoSuchBranch;
-			result.message = NoSuchDevBranchMessage(all, result.branch);
-			return result;
-		}
-
-		std::vector<DevBuild> const others = DevSwitchCandidates(out, current.commit);
-		int const idx = FindDevBuildForBranch(others, result.branch);
-		if (idx < 0)
-		{
-			result.outcome = RemoteUpdateOutcome::NoNewBuild;
-			return result;
-		}
-		const DevBuild& pick = others[static_cast<std::size_t>(idx)];
-		result.commit = pick.commit;
-
-		std::string err;
-		std::string installedShellId;
-		if (!Install(host, pick.url, kDevPluginName, installedShellId, err))
-		{
-			result.outcome = RemoteUpdateOutcome::Failed;
-			result.message = err;
-			return result;
-		}
-
-		if (NeedsRestartAfterInstall(runningShellId, installedShellId))
-		{
-			// 殻まで変わった。インストールはされたが、この実行では反映できない。
-			result.outcome = RemoteUpdateOutcome::NeedsRestart;
-			result.message = "殻（プラグインのモジュール）まで変わったため、Vectorworks を"
-							 "再起動するまで新しいビルドは動きません。";
-			return result;
-		}
-		if (!host.DropLoadedPayload())
-		{
-			result.outcome = RemoteUpdateOutcome::Failed;
-			result.message = "本体を降ろせませんでした（いま動いている処理があります）。";
-			return result;
-		}
-		result.outcome = RemoteUpdateOutcome::Installed;
-		return result;
 	}
 } // namespace HomeskzIfcImport

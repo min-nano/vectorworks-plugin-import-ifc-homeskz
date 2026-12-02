@@ -50,8 +50,8 @@ PCH が使えず（`VW_ENABLE_PCH`）、1 翻訳単位ごとに SDK のアンブ
 （`-DVW_BUILD_CHANNEL`。PR は `dev`、`main` は `stable`）。既定の `both` のままだと
 1 ソースにつき database のエントリが 2 つでき、clang-tidy が同じファイルを 2 回解析して
 所要時間が倍になっていました（Windows で約 9 分）。チャンネル間の差は `VW_DEV_BUILD`
-の定義だけ（`#ifdef VW_DEV_BUILD` で囲んだ dev だけのコード——MCP ブリッジ・実機テスト・
-検算など。`src/draw/Verify.h` の `VW_DRAW_VERIFY` もこれから決まります）で、PR が dev 側、
+の定義だけ（`#ifdef VW_DEV_BUILD` で囲んだ dev だけのコード——検算・識別子の切り替えなど。
+`src/draw/Verify.h` の `VW_DRAW_VERIFY` もこれから決まります）で、PR が dev 側、
 `main` が stable 側を解析するので、パイプライン全体では両方が解析されます。
 
 バージョンについて: SDK 非依存の `lint.yml` と `tidy-mac` は clang 18 に固定して

@@ -107,6 +107,6 @@ Python が macOS の作法（AppleScript の quit。保存の確認は通常ど�
   置いたきりで、1 つ 1.7 GB のものを含め 3.4 GB を超えていた。**ご要望で、PR が close／merge
   されたらそのブランチの分を消す**ことにした。手元では PR が閉じた瞬間を知れないので、
   **次の実機テストの周の頭**で、ほかのブランチのフォルダについて GitHub に PR の状態を
-  尋ねて消す（`core/FeedbackScratch`。[「一時ファイルと片付け」](../../development/live-test/scratch-files.md)）。
+  尋ねて消す（`core/FeedbackScratch`。開発ガイドの「一時ファイルと片付け」。どちらも M45 で実機テストとともに削除）。
   dev プレリリースが消えたことで判じる手は採らなかった——`build.yml` が push のたびに
   消して再作成するので、その間の「無い」を閉じたと取り違える。

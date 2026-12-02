@@ -519,8 +519,8 @@ TEST(resolve_current_dev_build_ignores_a_none_branch)
 
 // ---------------------------------------------------------------------------
 // DevBuildBranch / FindDevBuildForBranch — pick the SAME branch's next build.
-// 取り込みコマンドのついでの確認（Silent。src/UpdaterFlow.cpp）と MCP の vw_update（M38。
-// RemoteDevUpdateWith）が、同じブランチの新しいビルドを探すときに使う（M23 で入れた）。
+// 取り込みコマンドのついでの確認（Silent。src/UpdaterFlow.cpp）が、同じブランチの新しい
+// ビルドを探すときに使う（M23 で入れた）。
 // ---------------------------------------------------------------------------
 
 TEST(dev_build_branch_reads_the_ci_title)
@@ -579,21 +579,6 @@ TEST(find_dev_build_for_branch_picks_only_that_branch)
 	CHECK_EQ(FindDevBuildForBranch(builds, "no-such-branch"), -1);
 	// ブランチが分からないとき（ローカルビルド）は何も選ばない。
 	CHECK_EQ(FindDevBuildForBranch(builds, ""), -1);
-}
-
-TEST(no_such_dev_branch_message_covers_unknown_branch_and_no_builds)
-{
-	// ビルドが 1 つも無い（どのブランチにも PR が開いていない）。
-	const std::string none = NoSuchDevBranchMessage({}, "main");
-	CHECK(none.find("「main」") != std::string::npos);
-	CHECK(none.find("開発版ビルドのあるブランチはいまありません。") != std::string::npos);
-
-	// いまのブランチが分からない（刻印も殻の値も空）。名指しを促す。
-	const std::vector<DevBuild> builds = ParseDevBuilds(
-		"build\taaa1111\tDev: feature/x (aaa1111)\thttps://ex.com/x.zip\tfeature/x\n");
-	const std::string unknown = NoSuchDevBranchMessage(builds, "");
-	CHECK(unknown.find("branch を指定してください。") != std::string::npos);
-	CHECK(unknown.find("開発版ビルドのあるブランチ: feature/x") != std::string::npos);
 }
 
 TEST(find_dev_build_for_branch_takes_the_first_match)
