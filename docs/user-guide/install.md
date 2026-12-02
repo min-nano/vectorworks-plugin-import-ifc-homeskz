@@ -60,7 +60,7 @@ stable へ戻すには、stable を入れ直します。
 # --- macOS -------------------------------------------------------------------
 curl -fsSLO https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases/latest/download/vw-install.sh
 bash vw-install.sh                       # 最新の stable を入れる
-bash vw-install.sh --tag dev-<ブランチ名> # 開発版を入れる
+bash vw-install.sh --tag dev-<slug>-<PR 番号>-<短い sha>  # 開発版（プレリリースのタグ）を入れる
 ```
 
 ```pwsh
