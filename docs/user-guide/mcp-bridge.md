@@ -70,7 +70,7 @@ Claude のデスクトップアプリへ登録するときは `claude_desktop_co
    状況を確かめたいときはメニューの **「MCP ブリッジを表示… (Dev)」** でパレットを表示してください
    （「受け付けています」と表示されていれば接続できます）。
 2. **実機テストは Claude が始めます。** Claude は毎周 `vw_run_test` にリポジトリの
-   IFC（`tests/fixtures/`）とテンプレート（`tests/fixtures/Default.sta`）を渡し、テンプレート
+   IFC（`tests/fixtures/`）とテンプレート（`tests/fixtures/Default_<版>.sta`。Vectorworks の版に合わせる）を渡し、テンプレート
    から開いた新しい図面へ、図面にあるシンボル・図面枠・寸法規格で組んだ既定の設定で
    取り込みます。別の設定で試したいときは Claude に頼めば、変えたい項目を `settings` で渡します。
    Vectorworks が起動していなければ起動してから始めます。ご自分で別の図面や設定を試したい

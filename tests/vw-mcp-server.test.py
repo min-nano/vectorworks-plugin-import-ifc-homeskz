@@ -346,7 +346,7 @@ def check_launch_on_demand(root):
     check(not os.path.exists(os.path.join(spool, "bridge.json")), "起こしていない")
 
     # 実機テストは起こしてから頼む。引数はそのまま届き、起こしたことも返る。
-    args = {"ifc": "/repo/tests/fixtures/a.ifc", "template": "/repo/tests/fixtures/Default.sta"}
+    args = {"ifc": "/repo/tests/fixtures/a.ifc", "template": "/repo/tests/fixtures/Default_2026.sta"}
     replies = drive(spool, [call("vw_run_test", args, request_id=1)], timeout="1",
                     extra_env={"VW_MCP_APP": app})
     check(replies[0]["result"]["isError"] is False, "起こしてから実機テストを頼める")

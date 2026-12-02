@@ -543,7 +543,7 @@ namespace HomeskzIfcImport::draw
 			 "起動していなければ起動してから走らせる。取り込みに 1 分以上かかる。",
 			 R"({"type":"object","properties":{)"
 			 R"("ifc":{"type":"string","description":"取り込む IFC の絶対パス（tests/fixtures/ の IFC）"},)"
-			 R"("template":{"type":"string","description":"テンプレート（.sta）の絶対パス（リポジトリの tests/fixtures/Default.sta）"},)"
+			 R"("template":{"type":"string","description":"テンプレート（.sta）の絶対パス（リポジトリの tests/fixtures/Default_<Vectorworks の版>.sta。2025 か 2026）"},)"
 			 R"("settings":{"type":"object","description":"取り込み設定の上書き（省略＝既定のまま）",)"
 			 R"("properties":{)"
 			 R"("symbols":{"type":"object","description":"役割の表示名（アンカーボルト（座金付き）/ アンカーボルト（座金なし）/ 床束 / 火打 / 仕口 / 伏図記号（柱）/ 伏図記号（小屋束）/ 継手）→ シンボル名（そのシンボルで取り込む）・true（既定のシンボルで取り込む）・false か空文字列（取り込まない）","additionalProperties":{"type":["string","boolean"]}},)"

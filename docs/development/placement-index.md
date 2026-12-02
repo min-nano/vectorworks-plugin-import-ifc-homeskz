@@ -106,7 +106,7 @@
 | フィクスチャ一覧・近似比較・実 IFC の読み込みと命令セットの組み立てのキャッシュ（`fixture` / `fixtureDocument`）・全フィクスチャ走査（`forEachFixture`） | `tests/Fixtures.h` |
 | 合成 STEP テキストの組み立て（`StepText` と `num` / `ref` / `point3` / `makeStorey` 等） | `tests/StepText.h` |
 | 試験用屋根面と最小 IFC | `tests/RoofSample.h` |
-| 実機テストのテンプレート（MCP の `vw_run_test` の `template` に毎周渡す `.sta`。M40） | `tests/fixtures/Default.sta` |
+| 実機テストのテンプレート（MCP の `vw_run_test` の `template` に毎周渡す `.sta`。M40） | `tests/fixtures/Default_2025.sta`（Vectorworks 2025）・`tests/fixtures/Default_2026.sta`（2026） |
 | GitHub のトークン（キーチェーン／DPAPI の保存先・探索順・`gh` の探し場所）。`vw-update` が source する | `scripts/vw-token.{sh,ps1}` |
 | GitHub へのアクセスに失敗したときの理由の文面（HTTP の番号・curl の終了コード・API 制限といつ戻るか） | `vw-update` の `http_reason` / `curl_reason`（Windows は `Get-ApiFailureReason`）。呼び出し側は `api_error` で 1 行に添えるだけ |
 

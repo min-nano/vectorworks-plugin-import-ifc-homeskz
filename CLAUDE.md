@@ -415,7 +415,8 @@ VectorWorks ──読み込む──▶ 殻 <name>.vwlibrary / .vlb   … 起動
 ら `vw_restart`）→ `vw_run_test` → 返った報告（`vw_test_report` / `vw_log`）を読む**。
 
 - **条件は毎周 Claude が渡す（M43）。** `vw_run_test` には毎回 `ifc`（`tests/fixtures/` の
-  IFC の絶対パス）と `template`（`tests/fixtures/Default.sta` の絶対パス）を渡す。プラグインは
+  IFC の絶対パス）と `template`（`tests/fixtures/Default_<版>.sta` の絶対パス。走っている
+  Vectorworks の版に合わせて `Default_2025.sta` か `Default_2026.sta`）を渡す。プラグインは
   前の周の条件を覚えていない。設定はテンプレートの図面にあるもので既定を組み、変えたい項目
   だけ `settings` で渡す（同じ条件で回し続けるなら、同じ `settings` を毎回渡す）。Vectorworks
   が起動していなければ MCP サーバが起動してから要求を送る。前の周との比較は、前の周の報告を

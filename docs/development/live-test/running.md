@@ -7,7 +7,8 @@
          restart_required なら、人に断ってから vw_restart（保存の確認が出ることがある）
         ↓
    ③ Claude: vw_run_test に ifc と template（と、変えたい設定があれば settings）を渡す
-         （ifc は tests/fixtures/ の IFC、template は tests/fixtures/Default.sta。どちらも
+         （ifc は tests/fixtures/ の IFC、template は Vectorworks の版に合わせて
+          tests/fixtures/Default_2025.sta か Default_2026.sta。どちらも
           絶対パス。前の周の図面を保存せずに閉じ、テンプレートから開いた新しい図面へ、
           図面にあるもので組んだ既定の設定を settings で上書きして取り込み、描き上がりを
           一時ファイルへ保存して報告を返す。Vectorworks が起動していなければ起動してから）

@@ -586,7 +586,7 @@ namespace HomeskzIfcImport::draw
 			return Failure(parse::TestRoundOutcome::InvalidRequest,
 						   "vw_run_test には ifc（取り込む IFC の絶対パス）と template"
 						   "（テンプレートの .sta の絶対パス。リポジトリの "
-						   "tests/fixtures/Default.sta）を毎回渡してください");
+						   "tests/fixtures/Default_<Vectorworks の版>.sta）を毎回渡してください");
 		if (!PathExists(request.ifcPath))
 			return Failure(parse::TestRoundOutcome::InvalidRequest,
 						   "IFC が見つかりません（" + request.ifcPath + "）");
