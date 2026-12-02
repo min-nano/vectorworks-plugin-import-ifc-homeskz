@@ -120,9 +120,9 @@ namespace HomeskzIfcImport::parse
 	std::vector<ElementRow> elementRows(const core::Document& document,
 										const core::DrawCounts& counts);
 
-	// 結末を表す短い日本語（"成功" / "問題あり" …）。**診断ログの結果行と実機
-	// フィードバックの見出しが同じ語を使う**ための 1 か所（言い方が 2 つに割れると、
-	// 同じ取り込みの報告が場所によって違う結末を名乗る）。
+	// 結末を表す短い日本語（"成功" / "問題あり" …）。**結末を言う場所が同じ語を使う**
+	// ための 1 か所（言い方が 2 つに割れると、同じ取り込みの報告が場所によって違う結末を
+	// 名乗る。M44 までは診断ログの結果行と実機テストの報告の見出しが共有していた）。
 	const char* importStatusWord(ImportStatus status);
 
 	// **インポート完了ダイアログの本文**（M19）。読むのは「どのファイルを・成功したのか・
