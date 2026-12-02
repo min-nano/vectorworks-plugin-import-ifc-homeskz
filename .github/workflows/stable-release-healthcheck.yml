@@ -54,10 +54,12 @@ jobs:
           # Don't pile on if a CI run for main is already running (e.g. the normal
           # post-push build is still in flight) — it will publish on its own. The
           # rebuild below would only queue behind it (same concurrency group) and
-          # then build the same commit again.
+          # then build the same commit again. Count every not-yet-finished status: a
+          # run held back by the concurrency group is "pending" / "waiting", and a
+          # newer pending entry in the group (this rebuild) would cancel it.
           active="$(gh run list --repo "$GITHUB_REPOSITORY" \
             --workflow ci.yml --branch main \
-            --json status -q '[.[] | select(.status=="in_progress" or .status=="queued")] | length' \
+            --json status -q '[.[] | select(.status != "completed")] | length' \
             2>/dev/null || echo 0)"
           if [ "${active:-0}" -gt 0 ]; then
             echo "Stable release is stale, but a CI run on main is already in progress/queued; not rebuilding."

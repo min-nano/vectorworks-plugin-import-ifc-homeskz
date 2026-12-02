@@ -574,10 +574,11 @@ jobs:
           ninja --version
 
           # llvm_major <bin dir>: the LLVM major version of <bin dir>/clang-tidy, or
-          # empty when it is missing or unparsable.
+          # empty when it is missing, cannot run or is unparsable (a broken
+          # candidate counts as "none" and the next one is tried).
           llvm_major() {
             [ -x "$1/clang-tidy.exe" ] || [ -x "$1/clang-tidy" ] || return 0
-            "$1/clang-tidy" --version 2> /dev/null |
+            { "$1/clang-tidy" --version 2> /dev/null || true; } |
               sed -n 's/.*LLVM version \([0-9][0-9]*\).*/\1/p' | head -n 1
           }
 
