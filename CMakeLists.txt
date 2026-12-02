@@ -27,6 +27,9 @@ cmake_minimum_required(VERSION 3.20)
 #     * Visual Studio 2022 (v143 toolset), x64.
 #     * The Vectorworks 2026 win SDK (folder that CONTAINS "SDKLib").
 #
+# For Vectorworks 2025, pass -DVW_TARGET_VERSION=2025 and point VW_SDK_DIR at the
+# 2025 SDK of the same platform (see VW_TARGET_VERSION below).
+#
 # Point CMake at the SDK folder that CONTAINS "SDKLib" via -DVW_SDK_DIR=/path
 # (or the VW_SDK_DIR environment variable). Example:
 #   macOS:   cmake -S . -B build -DVW_SDK_DIR=/path/to/2026-NNA-eng-mac-SDK
@@ -39,6 +42,19 @@ cmake_minimum_required(VERSION 3.20)
 # Default to Apple Silicon. Override with e.g.
 #   -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"  for a universal binary.
 # Guarded to the mac host so these cache variables aren't created on Windows.
+#
+# 対象とする Vectorworks の版（2026 / 2025）。VW_SDK_DIR に渡す SDK の版と揃える。
+# 既定は 2026 で、2025 用は CI の build.yml が -DVW_TARGET_VERSION=2025 と 2025 の SDK で
+# 別にビルドする（docs/development/build.md「Vectorworks 2025 向けのビルド」）。
+# macOS の最小 OS の既定がこの値で決まるので、project() より前に宣言する。
+set(VW_TARGET_VERSION
+	"2026"
+	CACHE STRING "Vectorworks version to build for (must match the SDK in VW_SDK_DIR)")
+set_property(CACHE VW_TARGET_VERSION PROPERTY STRINGS 2026 2025)
+if(NOT VW_TARGET_VERSION MATCHES "^(2025|2026)$")
+	message(FATAL_ERROR "VW_TARGET_VERSION must be '2026' or '2025' (got '${VW_TARGET_VERSION}').")
+endif()
+
 if(CMAKE_HOST_APPLE)
 	if(NOT DEFINED CMAKE_OSX_ARCHITECTURES)
 		set(CMAKE_OSX_ARCHITECTURES
@@ -46,8 +62,15 @@ if(CMAKE_HOST_APPLE)
 			CACHE STRING "Target architectures")
 	endif()
 	if(NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
+		# Vectorworks 2025 は macOS 13 でも動くので、2025 用はそこまで下げる（14.0 のままだと
+		# macOS 13 の Vectorworks 2025 がプラグインを読み込めない）。
+		if(VW_TARGET_VERSION STREQUAL "2025")
+			set(_vw_default_deployment_target "13.0")
+		else()
+			set(_vw_default_deployment_target "14.0")
+		endif()
 		set(CMAKE_OSX_DEPLOYMENT_TARGET
-			"14.0"
+			"${_vw_default_deployment_target}"
 			CACHE STRING "Minimum macOS version")
 	endif()
 endif()
@@ -481,15 +504,19 @@ if(VW_BUILD_PLUGIN)
 		# RELEASE_BLD: link against the Release SDK. VW_BUILD_VERSION/VW_BUILD_BRANCH:
 		# build stamp (commit + branch), shown in the dev build picker and the
 		# diagnostics log. VW_SHELL_ID: **本体だけの更新で済むかを決める鍵**
-		# （src/UpdaterParse.h）。
+		# （src/UpdaterParse.h）。VW_TARGET_VERSION: 対象とする Vectorworks の版（2026 /
+		# 2025）。版で SDK の API が違う箇所は `#if VW_TARGET_VERSION >= 2026` で分ける。
 		#
 		# **ビルドのたびに変わる値をここへ追加しないこと**（時刻など）。この定義は殻と本体の
 		# 全 TU に適用されるので、configure ごとに変わる値を入れるとコンパイラキャッシュ
 		# （ccache）が毎回すべてヒットしなくなり、CI が全体を再ビルドすることになる。
 		target_compile_definitions(
 			${target}
-			PRIVATE RELEASE_BLD=1 "VW_BUILD_VERSION=\"${VW_BUILD_VERSION}\""
-					"VW_BUILD_BRANCH=\"${VW_BUILD_BRANCH}\"" "VW_SHELL_ID=\"${VW_SHELL_ID}\"")
+			PRIVATE RELEASE_BLD=1
+					"VW_BUILD_VERSION=\"${VW_BUILD_VERSION}\""
+					"VW_BUILD_BRANCH=\"${VW_BUILD_BRANCH}\""
+					"VW_SHELL_ID=\"${VW_SHELL_ID}\""
+					"VW_TARGET_VERSION=${VW_TARGET_VERSION}")
 
 		if(APPLE)
 			# Build the sources as Objective-C++ (see note on project() above). Set
