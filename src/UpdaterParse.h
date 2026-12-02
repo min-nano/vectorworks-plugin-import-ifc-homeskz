@@ -2,7 +2,7 @@
 //	UpdaterParse.h
 //
 //	The pure, platform- and SDK-independent helpers used by the updater
-//	(Updater.cpp). They are factored out here so they can be unit-tested on any
+//	(UpdaterFlow.cpp). They are factored out here so they can be unit-tested on any
 //	toolchain WITHOUT the Vectorworks SDK: every function below operates only on
 //	std::string / std::vector and has no dependency on gSDK, dladdr, Win32, or
 //	the VWFC dialog classes.
@@ -96,10 +96,10 @@ namespace HomeskzIfcImport::UpdaterParse
 		std::string commit;
 		std::string name;
 		std::string url;
-		// そのビルドが出たブランチ（"feature/x"）。**取り込みに付随する確認**と
-		// **MCP の vw_update** が「いま動いているのと同じブランチの新しい
-		// ビルド」だけを選ぶために要る。正規の取得元は q-dev の 5 列目で、その列を
-		// 出力しない古い同梱スクリプトのときは表示名から補う（DevBuildBranch）。
+		// そのビルドが出たブランチ（"feature/x"）。**取り込みに付随する確認**が
+		// 「いま動いているのと同じブランチの新しいビルド」だけを選ぶために要る。正規の
+		// 取得元は q-dev の 5 列目で、その列を出力しない古い同梱スクリプトのときは表示名から
+		// 補う（DevBuildBranch）。
 		std::string branch;
 	};
 
@@ -110,7 +110,7 @@ namespace HomeskzIfcImport::UpdaterParse
 	// **branch は任意。** インストール済みの（＝古い）同梱スクリプトが実行されることが
 	// あるので、4 列しか出力しない出力も読めなければならない（src/Updater.cpp）。
 	// その場合は**表示名から補う**（DevBuildBranch）——ここを空のまま通すと、
-	// 「同じブランチの新しいビルド」を選ぶ経路（取り込み時の確認・MCP の vw_update）が、
+	// 「同じブランチの新しいビルド」を選ぶ経路（取り込み時の確認）が、
 	// 古いスクリプトがインストールされている間だけ警告なしに機能しなくなる。
 	inline std::vector<DevBuild> ParseDevBuilds(const std::string& out)
 	{
@@ -268,12 +268,12 @@ namespace HomeskzIfcImport::UpdaterParse
 	// "which builds can I switch to?", "did the install succeed?". They were the
 	// last pieces of real logic still inlined in Updater.cpp between gSDK calls;
 	// pulled out here (operating only on strings/vectors, no gSDK) they are
-	// exercised by the unit tests, while Updater.cpp keeps just the native-dialog
-	// glue that acts on the result.
+	// exercised by the unit tests, while UpdaterFlow.cpp keeps just the flow that
+	// acts on the result (and Updater.cpp the native-dialog glue).
 	// ---------------------------------------------------------------------
 
 	// Outcome of interpreting `q-stable` output for the stable-channel startup
-	// check. offerUpdate is the single decision Updater.cpp acts on; the other
+	// check. offerUpdate is the single decision UpdaterFlow.cpp acts on; the other
 	// fields feed the dialog it then shows.
 	struct StableStatus
 	{
@@ -287,7 +287,7 @@ namespace HomeskzIfcImport::UpdaterParse
 	// offerUpdate is true only when the output is well-formed (no error= line,
 	// both latest and url present) AND latest differs from the installed commit.
 	// A transient error, incomplete output, or an already-current install all
-	// yield offerUpdate == false (Updater.cpp then stays silent).
+	// yield offerUpdate == false (UpdaterFlow.cpp then stays silent).
 	inline StableStatus EvaluateStable(const std::string& out)
 	{
 		StableStatus s;
@@ -318,7 +318,7 @@ namespace HomeskzIfcImport::UpdaterParse
 	//
 	//   * 選択ダイアログが「現在: 前のブランチ」と表示し、**いまインストールしたビルドを
 	//     もう一度候補に並べる**（選び直しても切り替わっていないように見える）。
-	//   * 取り込みに付随する確認と MCP の vw_update が**前のブランチ**の新しいビルドを選び、
+	//   * 取り込みに付随する確認が**前のブランチ**の新しいビルドを選び、
 	//     選んだブランチのビルドを警告なしに上書きして元のブランチへ戻す。
 	//
 	// という食い違いが起きる（実機で発生。docs/DEV-NOTES.md M26）。
@@ -382,8 +382,8 @@ namespace HomeskzIfcImport::UpdaterParse
 		return others;
 	}
 
-	// **同じブランチの、いま動いているものとは違うビルド**を選ぶ（実機フィードバックの
-	// 往復。docs/DEV-NOTES.md M23）。見つかった添字、無ければ -1。
+	// **同じブランチの、いま動いているものとは違うビルド**を選ぶ（取り込みのついでの確認
+	// ＝Silent。M23 で入れた）。見つかった添字、無ければ -1。
 	// 候補が複数あるときは先頭（GitHub が返すのは新しい順）を採る。
 	//
 	// **ブランチで絞るのが要点。** 絞らずに「自分と違う dev ビルド」を取ると、他人が別の
@@ -398,46 +398,6 @@ namespace HomeskzIfcImport::UpdaterParse
 				return static_cast<int>(i);
 		}
 		return -1;
-	}
-
-	// **名指しされたブランチに開発版ビルドが 1 つも無い**ときの 1 行（MCP の vw_update。
-	// src/UpdaterFlow.cpp の RemoteDevUpdateWith）。ビルドのあるブランチを並べて添える
-	// ——読むのは無人で回っている Claude で、この 1 行だけを手掛かりに名指しし直す。
-	// 開発版が開いている PR のブランチからしかビルドされないことも書く（main を名指しする
-	// 誤りが実際に起きた。PR が閉じると cleanup-dev-release.yml がビルドを消す）。
-	inline std::string NoSuchDevBranchMessage(const std::vector<DevBuild>& builds,
-											  const std::string& branch)
-	{
-		std::string msg;
-		if (branch.empty())
-		{
-			msg += "いまインストールされているビルドのブランチが分からないため、";
-			msg += "更新するビルドを選べません。branch を指定してください。";
-		}
-		else
-		{
-			msg += "ブランチ「" + branch + "」の開発版ビルドはありません。";
-			msg += "開発版は開いている PR のブランチからしかビルドされません";
-			msg += "（main は安定版のみ。PR が閉じるとビルドも消えます）。";
-			msg += "ブランチ名を確かめてください。";
-		}
-		std::vector<std::string> names;
-		for (const DevBuild& b : builds)
-		{
-			if (b.branch.empty())
-				continue;
-			bool seen = false;
-			for (const std::string& n : names)
-				seen = seen || n == b.branch;
-			if (!seen)
-				names.push_back(b.branch);
-		}
-		if (names.empty())
-			return msg + "開発版ビルドのあるブランチはいまありません。";
-		msg += "開発版ビルドのあるブランチ: ";
-		for (std::size_t i = 0; i < names.size(); ++i)
-			msg += (i == 0 ? "" : ", ") + names[i];
-		return msg;
 	}
 
 	// Map the picker's 0-based selection back to an index into the candidate list
@@ -479,7 +439,7 @@ namespace HomeskzIfcImport::UpdaterParse
 
 	// The message to show when `do-install` did NOT succeed: the script's own
 	// "error=" line if it printed one, otherwise the caller's generic fallback
-	// (the fallback is passed in so the user-facing wording stays in Updater.cpp).
+	// (the fallback is passed in so the user-facing wording stays in UpdaterFlow.cpp).
 	inline std::string InstallErrorText(const std::string& out, const std::string& fallback)
 	{
 		std::string const e = ValueOf(out, "error");

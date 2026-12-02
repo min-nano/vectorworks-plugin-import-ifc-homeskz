@@ -9,7 +9,8 @@
 //	  * 自分の位置           … mac: dladdr / win: GetModuleHandleExW
 //	  * 読み込み・解決・アンロード … mac: dlopen/dlsym/dlclose / win: LoadLibraryExW ほか
 //	  * 残っているかの確認   … mac: dlopen(RTLD_NOLOAD) / win: GetModuleHandleW
-//	ファイルの複製・削除・印（大きさと更新時刻）は std::filesystem で足りるので分岐しない。
+//	ファイルの複製・削除は std::filesystem で足りるので分岐しない。印（大きさと更新時刻）は
+//	OS の API で読む（StampOf の注記）。
 //
 
 #include "PluginPrefix.h"
@@ -351,10 +352,25 @@ namespace HomeskzIfcImport
 		}
 	} // namespace
 
+	// デストラクタから例外を出さない（出すと std::terminate で Vectorworks ごと終了する）。
+	// unload が呼ぶ後片付け（FreeLibrary の失敗の文言の組み立て・一時ファイルの削除）は、
+	// 文字列の確保や Windows でのパスの変換で例外を投げうる。ここでは片付けを諦めて続ける
+	// （一時ファイルは世代ごとに名前が違うので、残っても次回に影響しない）。
+	//
+	// NOLINTBEGIN(bugprone-empty-catch): 片付けを諦めて続けるのが**この場所では正しい**
+	// 振る舞い（デストラクタからは失敗を伝える先が無い）。例外の握り潰しを禁じる規則を
+	// ここだけ無効にする。
 	Payload::~Payload()
 	{
-		this->unload();
+		try
+		{
+			this->unload();
+		}
+		catch (...)
+		{
+		}
 	}
+	// NOLINTEND(bugprone-empty-catch)
 
 	bool Payload::load(void* callbacks, std::string& error)
 	{
@@ -416,13 +432,11 @@ namespace HomeskzIfcImport
 		auto initFn = reinterpret_cast<VwPayloadInitFn>(fModule.symbol(VW_PAYLOAD_SYM_INIT));
 		auto infoFn = reinterpret_cast<VwPayloadInfoFn>(fModule.symbol(VW_PAYLOAD_SYM_INFO));
 		fImportFn = reinterpret_cast<VwPayloadRunImportFn>(fModule.symbol(VW_PAYLOAD_SYM_IMPORT));
-		fMcpServeFn =
-			reinterpret_cast<VwPayloadMcpServeFn>(fModule.symbol(VW_PAYLOAD_SYM_MCP_SERVE));
 		fRecalcFn = reinterpret_cast<VwPayloadRecalculateFn>(fModule.symbol(VW_PAYLOAD_SYM_RECALC));
 		fShutdownFn =
 			reinterpret_cast<VwPayloadShutdownFn>(fModule.symbol(VW_PAYLOAD_SYM_SHUTDOWN));
 		if (abiFn == nullptr || initFn == nullptr || infoFn == nullptr || fImportFn == nullptr ||
-			fMcpServeFn == nullptr || fRecalcFn == nullptr || fShutdownFn == nullptr)
+			fRecalcFn == nullptr || fShutdownFn == nullptr)
 		{
 			error = "本体の形が違います（必要な関数が見つかりません）。\n"
 					"殻と本体の版が食い違っている可能性があります。";
@@ -496,27 +510,6 @@ namespace HomeskzIfcImport
 		return true;
 	}
 
-	bool Payload::mcpServe(const std::string& shellReport, std::string& out, std::string& error)
-	{
-		error.clear();
-		out.clear();
-		if (!fLoaded || fMcpServeFn == nullptr)
-		{
-			error = "本体が読み込まれていません。";
-			return false;
-		}
-		const char* text = nullptr;
-		const int status = fMcpServeFn(shellReport.empty() ? nullptr : shellReport.c_str(), &text);
-		if (status != kVwPayloadOk)
-		{
-			error = "MCP ブリッジを動かせませんでした（コード " + std::to_string(status) + "）。";
-			return false;
-		}
-		if (text != nullptr)
-			out = text; // ← その場で複製する（PayloadAbi.h「返る文字列の寿命」）
-		return true;
-	}
-
 	bool Payload::recalculate(unsigned int kind, void* objectHandle, int& outEvent,
 							  std::string& error)
 	{
@@ -543,7 +536,6 @@ namespace HomeskzIfcImport
 			fShutdownFn();
 		fLoaded = false;
 		fImportFn = nullptr;
-		fMcpServeFn = nullptr;
 		fRecalcFn = nullptr;
 		fShutdownFn = nullptr;
 		fCommit.clear();

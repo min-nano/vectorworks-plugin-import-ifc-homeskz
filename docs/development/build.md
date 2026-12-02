@@ -73,3 +73,46 @@ macOS の `.vwlibrary` バンドルと違い、Windows のプラグインは `<n
 > リンクもできません）。したがって ARM 向けの別ビルドは不要です。macOS 側で
 > `arm64`／ユニバーサルにできるのは、Vectorworks Mac がネイティブ Apple Silicon
 > アプリだからです。
+
+## Vectorworks 2025 向けのビルド
+
+同じソースを **Vectorworks 2025 の SDK** でもビルドできます。`-DVW_TARGET_VERSION=2025`
+を渡し、`VW_SDK_DIR` を同じプラットフォームの 2025 の SDK に向けます（SDK の版と
+`VW_TARGET_VERSION` は必ず揃えます）。
+
+- SDK: <https://release.vectorworks.net/latest/Vectorworks/2025-NNA-eng-mac-SDK.zip> /
+  <https://release.vectorworks.net/latest/Vectorworks/2025-NNA-eng-win-SDK.zip>
+- macOS の最小 OS の既定は 2025 では `13.0`、2026 では `14.0` です
+  （`CMAKE_OSX_DEPLOYMENT_TARGET` を渡せば上書きできます）。
+- ソースには `VW_TARGET_VERSION`（`2026` / `2025`）が定義されます。版で SDK の API が
+  違う箇所は `#if VW_TARGET_VERSION >= 2026` で分けます（SDK の差分の調査は
+  SDK リファレンス側で行います。CLAUDE.md「開発の基本方針」7）。
+
+```sh
+cmake -S . -B build-2025 -DVW_TARGET_VERSION=2025 -DVW_SDK_DIR=/path/to/2025-NNA-eng-mac-SDK
+cmake --build build-2025 --config Release
+```
+
+成果物の名前・形は 2026 と同じです。インストール先だけが版ごとに違います。
+
+CI では `build.yml` の `build-mac` / `build-windows` が版ごとの行列で 2025 もビルドし、
+成果物を artifact（`vwlibrary-zips-vw2025` / `vlb-zips-vw2025`）に上げます。中の配布 zip は
+`<name>-vw2025.vwlibrary.zip` / `<name>-vw2025.vlb.zip` です（中身の形とファイル名は 2026 と
+同じ）。**2025 用はリリースにはまだ載せません**（[CI](ci/README.md) の「ビルドとリリース」）。
+手で入れるときは、配布 zip を指定し、インストール先に 2025 の Plug-Ins を渡します
+（インストーラの既定は 2026 の Plug-Ins で、zip を指定しないと 2026 用の stable を
+ダウンロードします）:
+
+```sh
+./vw-install.sh --zip min-nano_structureDev-vw2025.vwlibrary.zip \
+  --plugins-dir "$HOME/Library/Application Support/Vectorworks/2025/Plug-Ins"
+```
+
+```pwsh
+powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Zip min-nano_structureDev-vw2025.vlb.zip `
+  -PluginsDir "$env:APPDATA\Nemetschek\Vectorworks\2025\Plug-Ins"
+```
+
+> **2025 用に入れたプラグインの「アップデータを確認」は使いません。** いまのアップデータは
+> 版を区別せず 2026 用のリリースを取りに行くので、2025 の Plug-Ins に 2026 用が入ります。
+> 版ごとにアセットを選べるようにするまでは、新しいビルドも上と同じ手順で入れ直します。

@@ -10,7 +10,7 @@
 //	【誰が書くか】呼び出しを各要素に分散させない。フェーズの見出しはすでに進捗報告
 //	（core/Progress の beginPhase）が受け取っているので、**そこ 1 か所から**ログへ出力する
 //	（解析の 2 フェーズ＝読み込み・解析と、描画の各要素がそのまま行になる）。見出し・区切り・
-//	結果・例外だけは入口（draw/ImportRun。実機テストの周の準備の行も runImportRound が
+//	結果・例外だけは入口（draw/ImportRun。入口が渡す準備の行も runImportRound が
 //	受け取って書く）が note() で書き、要素の記録は core::DrawCounts で入口へ返す。
 //	**例外は耐力壁 PIO のリセット（draw/ShearWallPio）だけ**——Vectorworks から直に呼ばれる
 //	別の入口なので、ログが開いている取り込みの最中に限り 1 枚ずつ自分で書く（下の
@@ -85,7 +85,7 @@ namespace HomeskzIfcImport::core::trace
 	// 環境変数の値（未設定・空文字は空文字列）。
 	//
 	// 出力先の差し替え（HOMESKZ_IFC_TRACE にパスを入れる）を SDK 側（draw/ImportRun）が
-	// 読むのに使う（実機テストの記録の置き場所＝core/FeedbackSession も同じ口で読む）。
+	// 読むのに使う。
 	// **ここに置くのは、`std::getenv` の作法をこのファイル 1 つへ
 	// 閉じ込めるため**——MSVC は getenv に C4996（"_dupenv_s を使え"）を出し、無 SDK
 	// ライブラリは /W4 /WX で警告をエラー扱いにしているので、抑止をあちこちに書きたくない。

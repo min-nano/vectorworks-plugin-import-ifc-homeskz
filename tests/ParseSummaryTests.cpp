@@ -16,7 +16,9 @@
 #include "core/ImportOptions.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <string>
+#include <vector>
 
 using namespace HomeskzIfcImport::parse;
 using HomeskzIfcImport::core::Document;
@@ -499,6 +501,44 @@ TEST(format_log_result_lists_every_element_and_the_verdict)
 	CHECK(text.find("ストーリ: 1 層") < text.find("軸組図: 1 枚"));
 }
 
+TEST(element_rows_return_the_table_as_numbers)
+{
+	// 内訳を**整形せずに**返す口（elementRows）。表（kElements）の全行を同じ順で返し、命令の
+	// 無い要素も行を省かない——数字を値で受け取る側（今後の CLI の ifc_summary）が、行の
+	// 有無ではなく 0 で「解析で 0 件」を読めるように。
+	DrawCounts counts;
+	counts.valid = true;
+	counts.members = 2;
+	counts.columns = 2;
+	const std::vector<ElementRow> rows = elementRows(sampleDocument(), counts);
+
+	CHECK_EQ(rows.size(), std::size_t{21});
+	CHECK_EQ(rows.front().label, std::string("ストーリ"));
+	CHECK_EQ(rows.front().unit, std::string("層"));
+	CHECK_EQ(rows.front().commands, std::size_t{0});
+	CHECK_EQ(rows.back().label, std::string("レベル記号"));
+
+	const auto find = [&rows](const std::string& label)
+	{ return std::ranges::find(rows, label, &ElementRow::label); };
+	const auto members = find("横架材");
+	CHECK(members != rows.end());
+	if (members != rows.end())
+	{
+		CHECK_EQ(members->unit, std::string("本"));
+		CHECK_EQ(members->commands, std::size_t{3});
+		CHECK_EQ(members->placed, std::size_t{2}); // 描画できなかった 1 本は差で分かる
+	}
+	const auto columns = find("柱");
+	CHECK(columns != rows.end());
+	if (columns != rows.end())
+	{
+		CHECK_EQ(columns->commands, std::size_t{2});
+		CHECK_EQ(columns->placed, std::size_t{2});
+	}
+	// 並びは formatLogResult の内訳と同じ（横架材が柱より先）。
+	CHECK(members < columns);
+}
+
 TEST(format_log_result_shows_shortfall_notes_and_records)
 {
 	// 描画できなかった分は「描画できた数/命令数」で、原因（注意）と平常の記録（記録）は
@@ -592,9 +632,9 @@ TEST(format_log_result_splits_long_items_at_commas)
 	CHECK(text.find("    Param11(説明)=100\n") != std::string::npos);
 }
 
-TEST(fold_record_lines_is_shared_with_the_test_report)
+TEST(fold_record_lines_folds_long_records)
 {
-	// 実機テストの報告（parse/Feedback）も同じ形で見せる。字下げは付けず、空行は除く。
+	// 字下げは付けず、空行は除く。
 	const std::string folded = foldRecordLines(
 		"\n短い: そのまま\n\n長い記録: " + std::string(60, 'a') + " / " + std::string(60, 'b'));
 	CHECK_EQ(folded, "短い: そのまま\n長い記録:\n  " + std::string(60, 'a') + "\n  " +

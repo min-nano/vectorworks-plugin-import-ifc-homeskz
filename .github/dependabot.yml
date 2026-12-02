@@ -1,8 +1,11 @@
 # Dependabot configuration
 # https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 #
-# This is a C++/CMake plug-in. The only dependency ecosystem that Dependabot can
-# manage here is the GitHub Actions used in the workflows.
+# This is a C++/CMake plug-in. Besides the GitHub Actions used in the workflows,
+# Dependabot manages the two inputs of the PR auto-review (docs/development/ci/
+# pr-review.md): the Claude Agent SDK pinned in scripts/review/requirements.txt
+# and the code-review plugin pinned as a git submodule. Neither ships in the
+# plug-in; both are installed only by review.yml at CI time.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
@@ -18,3 +21,30 @@ updates:
       github-actions:
         patterns:
           - "*"
+  # 自動レビューの Claude Agent SDK（scripts/review/requirements.txt。推移的な依存も固定している）。
+  # 密接に関係するパッケージ（pydantic と pydantic_core・mcp と mcp-types など）の版が食い違わない
+  # よう、1 つの PR にまとめる。インストールできるかは review.yml の setup ジョブが確認する。
+  - package-ecosystem: "pip"
+    directory: "/scripts/review"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"
+    groups:
+      review:
+        patterns:
+          - "*"
+  # 自動レビューの code-review プラグイン。取得元（anthropics/claude-plugins-official）には tag も
+  # release も無いため、submodule（.github/claude-plugins-official）で commit を固定し、main の最新の
+  # commit へ更新させる。上流は 1 日に複数回更新され、code-review に関係しない変更でも更新される
+  # ため、週 1 回とする。更新した commit にプラグインが存在するかは review.yml の setup ジョブが確認する。
+  - package-ecosystem: "gitsubmodule"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"

@@ -9,8 +9,7 @@
   `Findings/`**（下記「SDK ドキュメント」）。
 - 全変更に共通する規約（アーキテクチャ・依存の向き・コード規約・テスト方針・PR とマージの
   規則）は [`CLAUDE.md`](../CLAUDE.md)。ここには、そこから分離した**領域ごとの細則**
-  （置き場所の一覧・MCP ブリッジ・実機テスト・自動アップデート・CI の待ち方と
-  デバッグ）も置いています。
+  （置き場所の一覧・自動アップデート・CI の待ち方とデバッグ）も置いています。
 
 ソースのコメントや PR にある `docs/DEVELOPMENT.md「<節の名前>」` は、下の一覧の同じ名前の
 ページで参照できます。
@@ -29,7 +28,7 @@
 
 | ページ | 中身 |
 | --- | --- |
-| [ローカルでのビルド](development/build.md) | `VW_SDK_DIR`・安定版と開発版（`VW_BUILD_CHANNEL` / `VW_DEV_BUILD`）・macOS・Windows（x64 だけの理由） |
+| [ローカルでのビルド](development/build.md) | `VW_SDK_DIR`・安定版と開発版（`VW_BUILD_CHANNEL` / `VW_DEV_BUILD`）・macOS・Windows（x64 だけの理由）・Vectorworks 2025 向け（`VW_TARGET_VERSION`） |
 | [テストの実行（テストとカバレッジ）](development/testing/running.md) | 無 SDK のテストの回し方・サニタイザ・ビルドオプション |
 | [`tests/README.md`](../tests/README.md) | テストの一覧・方針・何をテストしていないか（領域ごとのページは [`development/testing/`](development/testing/)） |
 
@@ -37,9 +36,10 @@
 
 | ページ | 中身 |
 | --- | --- |
-| [継続的インテグレーション（CI）](development/ci/README.md) | `build.yml` のジョブとリリース（stable / dev）・dev プレリリースの片付け・stable の取りこぼし検知・手動ディスパッチを持つワークフロー |
+| [継続的インテグレーション（CI）](development/ci/README.md) | 起点の `ci.yml` と必須のチェック（`result`）・`build.yml` のジョブとリリース（stable / dev）・dev プレリリースの片付け・stable の取りこぼし検知・手動ディスパッチを持つワークフロー |
 | [カバレッジレポート](development/ci/coverage.md) | `test` / `coverage` ジョブ・差分カバレッジ・しきい値 |
-| [自動レビュー（`pr-review.yml`）](development/ci/pr-review.md) | 起動の入口・門・権限・費用の上限 |
+| [自動レビュー（`review.yml`）](development/ci/pr-review.md) | 実行の条件・判定・再レビュー・安全性・以前の `pr-review.yml` との違い |
+| [自動レビューの初回の設定](development/ci/pr-review-setup.md) | Claude Console の WIF・リポジトリ変数・Approve の許可・必須のチェック（`result`）・利用の上限 |
 | [CI の完了待ち（`scripts/ci-wait.sh`）](development/ci/ci-wait.md) | 待ち方・`conclusion` の一覧・CI が始まらないときに疑う順序 |
 | [CI デバッグ（`ci-debug.yml`）](development/ci/ci-debug.md) | 起動と待機・モード・結果の読み方 |
 
@@ -50,20 +50,6 @@
 | [コーディング規則の強制（Lint）](development/lint/README.md) | `lint.yml` のジョブ・採用しているルール・ローカルでの実行（`scripts/lint.sh`） |
 | [SDK 依存コードの静的解析](development/lint/clang-tidy-sdk.md) | `tidy-mac` / `tidy-windows`・速くする工夫・リリースのゲート・clang の版 |
 | [clang-tidy の結果キャッシュ（`-c`）](development/lint/clang-tidy-cache.md) | 鍵に入るもの・安全側への倒し方・壊れ方の見分け方 |
-
-## MCP ブリッジと実機テスト
-
-| ページ | 中身 |
-| --- | --- |
-| [MCP ブリッジ](development/mcp-bridge.md) | ツールの一覧と、変えるときの決めごと |
-| [実機テスト](development/live-test/README.md) | 概要と境界（どこに何があるか） |
-| [ローカルセッションの準備（GitHub・iOS・許可）](development/live-test/local-session-setup.md) | ローカルとクラウドの分担・`gh` の認証・Remote Control・`.claude/settings.json` |
-| [ローカルセッションでの回し方](development/live-test/running.md) | 1 周の流れ（push → `ci-wait` → `vw_update` → `vw_run_test`） |
-| [報告の読み方（Claude 向け）](development/live-test/reading-reports.md) | 「図面の状態:」から読む・人に頼んでよいこと |
-| [図面の用意（M39）](development/live-test/drawing-preparation.md) | テンプレートから開いた新しい図面へ描く |
-| [周をまたいで持ち越すもの（`core/FeedbackSession`）](development/live-test/session-state.md) | 自分で保存した図面の記録と置き場所（条件は持ち越さない。M43） |
-| [一時ファイルと片付け（`core/FeedbackScratch`）](development/live-test/scratch-files.md) | ブランチごとの置き場と、削除してよい条件 |
-| [設計の決めごと（実機テストを変えるときに守ること）](development/live-test/design-rules.md) | 入口と分担・尋ねる／伝える・図面を閉じる安全弁 |
 
 ## 自動アップデート
 

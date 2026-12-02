@@ -69,7 +69,7 @@ namespace HomeskzIfcImport::core
 	// 【新しい役割は末尾へ追加する】設定ダイアログの行の並びと、役割の表（symbolRoles）の
 	// 並びがこの順になる（継手＝M33 は末尾に追加した）。M42 までは実機テストの記憶に
 	// **番号で**書いていたので途中へ挟めなかったが、いまは番号を外へ書き出すところは無い。
-	// MCP の `vw_run_test` の settings は役割を表示名（label）で指す（core/FeedbackSession.h）。
+	// JSON で渡す取り込み設定は役割を表示名（label）で指す（core/ImportSettings.h）。
 	//
 	// 役割の数（＝設定ダイアログの行数）。enum の最後の値 + 1。
 	inline constexpr std::size_t kSymbolRoleCount =
@@ -191,7 +191,7 @@ namespace HomeskzIfcImport::core
 		//
 		// **昇順・重複なしの vector で持つ**（setMergeWithPrevious が保つ）。std::set にすると
 		// MSVC ではムーブ構築が例外を投げうる（番兵ノードを確保する）ので、この構造体と
-		// それを持つ構造体（core::FeedbackSession ほか）の暗黙のムーブが clang-tidy の
+		// それを持つ構造体の暗黙のムーブが clang-tidy の
 		// bugprone-exception-escape に掛かる（tidy-windows で実際に失敗した）。
 		std::vector<PlanLevelKey> mergedPlanLevels;
 
@@ -270,11 +270,12 @@ namespace HomeskzIfcImport::core
 		void setRafterSize(double width, double height);
 	};
 	// -----------------------------------------------------------------------
-	// **図面にあるものから組む既定の設定**（MCP から起こす実機テストの周。M40）。
+	// **図面にあるものから組む既定の設定**（M40）。
 	//
 	// 設定ダイアログを「まだ一度も決めていない」状態で開いたときの初期値と同じものを、
-	// ダイアログを出さずに組む——Claude が MCP の `vw_run_test` から周を起こすとき、
-	// 誰も操作していない Vectorworks にダイアログを出せないため（draw/Feedback.h）。
+	// ダイアログを出さずに組む——外から起こされる取り込み（M40〜M44 は MCP の実機テスト、
+	// 今後は CLI の `import_ifc`）では、誰も操作していない Vectorworks にダイアログを
+	// 出せないため（draw/SettingsDialog.h の presetImportSettings）。
 	//   * シンボルの役割 … 既定名（symbolRoles）のシンボルが図面に**ある役割だけ**取り込む
 	//     （ダイアログの「いまの対応先が図面に無い行はチェックを外して開く」と同じ）。
 	//   * 図面枠 … 図面にスタイルがあれば一覧の最初のもの（無ければ置かない）。
