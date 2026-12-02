@@ -6,6 +6,31 @@
 デフォルトブランチで、機能開発は必ず PR 上で行うため、ブランチを二重にビルドしない
 ようトリガを分けています。
 
+## 起点（`ci.yml`）と必須のチェック
+
+`build.yml`・`lint.yml`・`test.yml` は単独では起動せず、`.github/workflows/ci.yml` が
+呼び出します（`workflow_call`）。起点のイベント（`main` への push・PR）と
+`concurrency`（PR では新しい push が実行中のものを停止し、`main` では停止しない）は
+`ci.yml` だけが持ちます。
+
+- 呼び出したジョブのチェックの名前は「`<ci.yml のジョブ>` / `<呼び出したジョブ>`」になります
+  （`build / build-mac`・`lint / clang-tidy`・`test / coverage` など）。
+- **必須のチェックは `result` 1 つです。** `result` は `lint`・`test`・`build` の結果が全て
+  `success` であることを確かめます。個々のジョブを必須にすると、ジョブの追加・改名の
+  たびにルールセットを直す必要があり、行列のジョブ（`tidy-mac (1)` など）は名前が変わり
+  やすいためです。ルールセット（Settings → Rules → Rulesets の `Default`）の
+  「Require status checks to pass」には `result` だけを登録します。
+- PR では `result` の後に自動レビュー（`review.yml`）を呼び出します（`needs`）。ワークフローを
+  跨ぐ `needs` は書けないので、レビューを検査・テスト・ビルドの後に置くために 1 つの
+  ワークフローにまとめています（[自動レビュー](pr-review.md)）。
+- `codeql.yml` は週次のスケジュールでも走り、コードスキャンのルールで扱われるので、
+  `ci.yml` には含めません。
+- PR では、既定の 3 つのイベント（`opened`・`synchronize`・`reopened`）に `ready_for_review`
+  を加えています。下書きからレビュー準備完了へ変えると、検査・テスト・ビルドを実行し直して
+  からレビューします（dev プレリリースも公開し直されます）。
+
+## ビルドとリリース（`build.yml`）
+
 - **`main` への push**（マージ）は **stable** リリースをビルドして公開します。
 - **PR** はそのブランチをビルドして **dev** プレリリースを公開します。
 
@@ -57,8 +82,9 @@
   公開に至らない実行 — トークンでリリースを作れない**フォーク PR** や、`main` 以外の
   ref での `workflow_dispatch` — では、**`release` ジョブ自体が起動しません**（ジョブの
   `if` で振り分けているので、成果物のダウンロードも走りません）。スキップされたジョブの
-  チェック結論は `skipped` で失敗ではないため、ブランチ保護や `ci-wait` の判定には
-  影響しません。
+  チェック結論は `skipped` で失敗ではないため、`result` や `ci-wait` の判定には
+  影響しません（`build.yml` の他のジョブが成功していれば、`ci.yml` から見た `build` の結果は
+  `success` です）。
 
 `.github/workflows/cleanup-dev-release.yml` は、**PR がクローズされたとき**（マージの
 有無を問わない）にその `dev-<branch>` プレリリース（とタグ）を削除し、dev ビルドが
@@ -81,21 +107,28 @@ PR も、マージ ref が新しい `main` に対して再生成された時点�
 
 `.github/workflows/stable-release-healthcheck.yml` はスケジュール（6 時間ごと）で
 安全網として実行されます。公開済みの `stable` リリースが `main` の先頭からずれている
-場合 — つまり stable の公開を取りこぼした場合 — `main` で `build.yml` を再ディスパッチ
-して再ビルド・再公開します。スケジュール起動のワークフローはデフォルトブランチから
+場合 — つまり stable の公開を取りこぼした場合 — `main` で `build.yml` を呼び出して
+（`workflow_call`）再ビルド・再公開します。呼び出すジョブは `ci.yml` の `main` の実行と同じ
+`concurrency` のグループ（`ci-refs/heads/main`）に入れ、main への push のビルドと 1 つずつ順に
+公開します（グループ名は固定で書いているので、`ci.yml` の式を変えたら合わせます）。呼び出された
+`build.yml` から見えるイベントは `schedule` / `workflow_dispatch` なので、`release` ジョブは
+`main` でのこの 2 つも stable の公開の対象にしています。スケジュール起動のワークフローはデフォルトブランチから
 実行されるため、`main` にマージされて初めて有効になります。
 
 ## 手動ディスパッチ（`workflow_dispatch`）を持つワークフロー
 
 「Run workflow」ボタンは**必要なものにだけ**付けています。PR とマージで自動的に走る
-チェック系（`lint.yml` / `test.yml` / `codeql.yml`）は手動起動する用途が無く、失敗した
+`ci.yml` と `codeql.yml` は手動起動する用途が無く、失敗した
 実行を回し直したいだけなら Actions 画面の **Re-run** で足りるためディスパッチを持ちません。
+`lint.yml` / `test.yml` / `build.yml` / `review.yml` は `workflow_call` だけを持ち、単独では起動しません
+（`build.yml` は `ci.yml` と `stable-release-healthcheck.yml` から、他は `ci.yml` から呼ばれます）。
 
 | ワークフロー | 手動ディスパッチ | 理由 |
 | --- | :---: | --- |
-| `build.yml` | あり | `stable-release-healthcheck.yml` が stable の取りこぼしを検知して再ディスパッチする（リリース経路） |
 | `stable-release-healthcheck.yml` | あり | 6 時間の次回スケジュールを待たずに stable のずれを直したいとき |
 | `ci-debug.yml` | あり（専用） | 手動ディスパッチ**のみ**で起動する調査用ワークフロー |
-| `lint.yml` / `test.yml` / `codeql.yml` | なし | push / PR（+ CodeQL は週次スケジュール）で自動的に走る |
+| `lint.yml` / `test.yml` / `build.yml` / `review.yml` | なし | `ci.yml`（`build.yml` は `stable-release-healthcheck.yml` からも）に呼ばれる（`workflow_call`） |
+| `ci.yml` | なし | push / PR で自動的に走る（失敗の回し直しは Re-run） |
+| `codeql.yml` | なし | push / PR と週次スケジュールで自動的に走る |
 | `cleanup-dev-release.yml` | なし | PR のクローズ（`pull_request` の `closed`）専用 |
-| `pr-review.yml` | なし | 作成・昇格・インラインの返信で自動的に走り、ほかは `@claude review` のコメントで起こす |
+| `review-draft.yml` | なし | 下書きに戻した・下書きへ push したときに、自動レビューの以前の Approve を取り下げる |

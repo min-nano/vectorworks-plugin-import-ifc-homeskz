@@ -1,42 +1,18 @@
 name: Build plug-in
 
+# ci.yml と stable-release-healthcheck.yml から呼び出される（workflow_call）。起点のイベント
+# （main への push・PR・stable の再公開のスケジュールと workflow_dispatch）と concurrency は呼び出し元が
+# 持つ（docs/development/ci/README.md）。github.event_name・github.event・github.ref は呼び出し元の
+# 実行のものがそのまま見えるので、下のジョブの「PR なら dev・それ以外なら stable」の振り分けは
+# 呼び出し元のイベントで決まる（stable-release-healthcheck.yml からは schedule / workflow_dispatch）。
 on:
-  # Only main builds on push — it is the protected default branch. Feature work
-  # always lives in a pull request, which is what builds those branches (and
-  # publishes their dev prerelease). This keeps a branch-with-an-open-PR from
-  # building twice (once for the push, once for the PR).
-  push:
-    branches: [main]
-  pull_request:
-  # このワークフローだけは workflow_dispatch を残す。stable リリースの取りこぼしを
-  # 検知した stable-release-healthcheck.yml が `gh workflow run build.yml --ref main`
-  # で再ディスパッチして stable を再公開するため、リリース経路に必要な入口である
-  # （lint / test / codeql の手動ディスパッチは誰も使っておらず、単なる「再実行」なら
-  # Actions 画面の Re-run で足りるので削除した）。手で調査を回したいときは
-  # ci-debug.yml を使う。
-  workflow_dispatch:
+  workflow_call:
 
 # Least privilege by default: the build jobs only check out the code and upload
 # artifacts, so they get read-only access. The one job that needs to write
 # (publishing the GitHub Release) requests contents: write on itself instead.
 permissions:
   contents: read
-
-# One build per ref. On a pull request a new push cancels the in-flight build
-# for that PR: only the latest commit's dev prerelease matters, so racing an
-# outdated build to completion just wastes runner time. The delete+recreate of
-# the "dev-<branch>" prerelease is per-branch and idempotent, so a cancel mid-
-# publish is harmless — the newer run that triggered the cancellation republishes
-# the prerelease for its (newer) commit, and state converges to the latest push.
-#
-# On main we deliberately do NOT cancel (cancel-in-progress is false for push /
-# workflow_dispatch): every commit to main publishes its own stable release, so
-# each build must run to completion and none may be superseded. The group is
-# per-ref (refs/pull/<n>/merge is unique per PR, refs/heads/main for main), so
-# one branch's build never cancels another's.
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-mac:
@@ -74,7 +50,7 @@ jobs:
       # 同様に PR では GITHUB_REF_NAME が "<n>/merge" になるので head のブランチ名を使う。
       VW_BUILD_BRANCH: ${{ github.head_ref || github.ref_name }}
       # PR は dev プレリリースを公開するので dev チャンネルだけをビルドする（stable の
-      # バンドルはこの実行では決して公開されない）。main への push / 再ディスパッチは
+      # バンドルはこの実行では決して公開されない）。main への push / healthcheck の呼び出しは
       # stable リリースを公開するので stable だけ。
       VW_BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'dev' || 'stable' }}
       # 上のチャンネルに対応するバンドル名（署名・検査・パッケージの各ステップが使う）。
@@ -432,7 +408,7 @@ jobs:
       VW_SDK_URL: https://release.vectorworks.net/latest/Vectorworks/2026-NNA-eng-mac-SDK.zip
       VW_SDK_DIR: ${{ github.workspace }}/vw-sdk
       VW_SDK_CACHE_KEY: vw-sdk-2026-NNA-mac-v3
-      # PR は dev、それ以外（main への push / 再ディスパッチ）は stable。
+      # PR は dev、それ以外（main への push / healthcheck の呼び出し）は stable。
       VW_BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'dev' || 'stable' }}
       # clang-tidy の結果キャッシュ（scripts/clang-tidy-sdk.sh -c）。翻訳単位の入力が
       # 前と同じなら解析ごと省く——このジョブは PR の待ち時間そのものなので、
@@ -520,11 +496,14 @@ jobs:
       # clang-tidy の結果キャッシュ（tidy-mac と同じ。理由はそちらのコメント参照）。
       # **このジョブがワークフローの最長経路**なので、効果がいちばん大きいのはここ。
       TIDY_CACHE_DIR: ${{ github.workspace }}/.tidy-cache
-      # The LLVM preinstalled on the runner image, named once. Every clang tool
-      # this job runs (clang-cl for the compile database, clang-tidy for the
-      # analysis) comes from here, so the version checked below is the version
-      # actually used — see the check step for why that matters.
-      LLVM_BIN: /c/Program Files/LLVM/bin
+      # The oldest Clang the runner's MSVC standard-library headers accept: they
+      # static_assert "expected Clang <N> or newer" (STL1000) and use that Clang's
+      # builtins. MSVC 14.52 (runner image 20261111) raised it from 20 to 22. Raise
+      # this together with the STL1000 message when a runner image moves it again.
+      LLVM_MIN_MAJOR: "22"
+      # The LLVM the select step installs (choco) when neither the runner's
+      # preinstalled LLVM nor Visual Studio's bundled one is new enough.
+      LLVM_CHOCO_VERSION: "22.1.8"
 
     steps:
       - name: Checkout
@@ -561,45 +540,85 @@ jobs:
       # control.
       # ---------------------------------------------------------------------
 
-      # LLVM and Ninja both ship PREINSTALLED on the windows-latest image, so this
-      # job installs neither — it only checks that what is there is usable. We used
-      # to `choco install llvm ninja` here on the assumption that it was "a fast
-      # no-op refresh"; measured, it cost 11-31 s per run for nothing.
+      # Pick the LLVM every clang tool in this job runs from (clang-cl for the
+      # compile database, clang-tidy for the analysis) and export it as LLVM_BIN.
+      # It must be at least LLVM_MIN_MAJOR: the runner's MSVC standard-library
+      # headers refuse an older Clang (error STL1000), and that error stops every
+      # translation unit.
       #
-      # There is no vcvars / msvc-dev-cmd step either (it used to cost 12-17 s):
-      # clang-cl locates the MSVC toolchain and the Windows SDK on its own
-      # (registry / vswhere), so INCLUDE and LIB do not have to be injected into
-      # the environment. Measured at this job's real concurrency — 15 TUs, 4-wide,
-      # one host, run without / with / without — that made no difference:
-      # 3:58 / 3:37 / 3:39, i.e. the drift control lands on the "with" figure and
-      # the first run is just the tail of cache warm-up. The compile database is
-      # byte-identical either way (same flags, same clang-cl), which is the reason
-      # to expect exactly that.
+      # Candidates, cheapest first:
+      #   1. the LLVM preinstalled on the image (C:\Program Files\LLVM),
+      #   2. Visual Studio's bundled LLVM (VC\Tools\Llvm\x64\bin, found via vswhere),
+      #   3. LLVM_CHOCO_VERSION installed with choco over (1).
+      # (3) costs a download on every run, so it is only the fallback. We used to
+      # `choco install llvm ninja` unconditionally as "a fast no-op refresh";
+      # measured, that alone cost 11-31 s per run, so a new enough preinstalled
+      # LLVM is still used as is. Runner image 20261111 shipped MSVC 14.52 (needs
+      # Clang 22) with a preinstalled LLVM 20, which is why the fallback exists.
       #
-      # The one thing the install was really buying is a NEW ENOUGH clang: the
-      # runner's MSVC standard-library headers static_assert "expected Clang 20 or
-      # newer" and use Clang-20 builtins, so clang-cl / clang-tidy must be able to
-      # parse them. (macOS pins llvm@18 because AppleClang + libc++ there impose no
-      # such requirement.) Assert that here instead — free, and it fails with a
-      # sentence you can act on rather than a wall of parse errors if a future
-      # runner image ever ships an older LLVM than its own MSVC needs.
-      - name: Check the preinstalled LLVM + Ninja
+      # Ninja ships preinstalled. There is no vcvars / msvc-dev-cmd step either (it
+      # used to cost 12-17 s): clang-cl locates the MSVC toolchain and the Windows
+      # SDK on its own (registry / vswhere), so INCLUDE and LIB do not have to be
+      # injected into the environment. Measured at this job's real concurrency —
+      # 15 TUs, 4-wide, one host, run without / with / without — that made no
+      # difference: 3:58 / 3:37 / 3:39, i.e. the drift control lands on the "with"
+      # figure and the first run is just the tail of cache warm-up.
+      #
+      # The clang-tidy version is part of the clang-tidy result cache key
+      # (scripts/tidy-cache-key.py), so switching LLVM re-analyzes everything once
+      # instead of reusing results from another version.
+      - name: Select an LLVM new enough for the runner's MSVC headers
         shell: bash
         run: |
           set -euo pipefail
-          "$LLVM_BIN/clang-tidy" --version
           ninja --version
-          major="$("$LLVM_BIN/clang-tidy" --version |
-            sed -n 's/.*LLVM version \([0-9][0-9]*\).*/\1/p' | head -n 1)"
-          if [ -z "$major" ]; then
-            echo "::error::Could not parse the LLVM version out of clang-tidy --version."
-            exit 1
+
+          # llvm_major <bin dir>: the LLVM major version of <bin dir>/clang-tidy, or
+          # empty when it is missing, cannot run or is unparsable (a broken
+          # candidate counts as "none" and the next one is tried).
+          llvm_major() {
+            [ -x "$1/clang-tidy.exe" ] || [ -x "$1/clang-tidy" ] || return 0
+            { "$1/clang-tidy" --version 2> /dev/null || true; } |
+              sed -n 's/.*LLVM version \([0-9][0-9]*\).*/\1/p' | head -n 1
+          }
+
+          preinstalled="$(cygpath -u 'C:\Program Files\LLVM\bin')"
+          vs_bundled=''
+          vswhere="$(cygpath -u 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe')"
+          if [ -x "$vswhere" ]; then
+            vs_root="$("$vswhere" -latest -products '*' -property installationPath | tr -d '\r')"
+            [ -z "$vs_root" ] || vs_bundled="$(cygpath -u "$vs_root")/VC/Tools/Llvm/x64/bin"
           fi
-          if [ "$major" -lt 20 ]; then
-            echo "::error::The runner ships LLVM $major, but its MSVC headers need Clang 20 or newer. Install a newer LLVM in this step (e.g. choco install llvm)."
-            exit 1
+
+          candidates=("$preinstalled")
+          [ -z "$vs_bundled" ] || candidates+=("$vs_bundled")
+          chosen=''
+          for dir in "${candidates[@]}"; do
+            major="$(llvm_major "$dir")"
+            echo "candidate: $dir -> LLVM ${major:-none}"
+            if [ -n "$major" ] && [ "$major" -ge "$LLVM_MIN_MAJOR" ]; then
+              chosen="$dir"
+              break
+            fi
+          done
+
+          if [ -z "$chosen" ]; then
+            echo "No LLVM >= $LLVM_MIN_MAJOR on the runner; installing LLVM $LLVM_CHOCO_VERSION with choco."
+            if ! choco upgrade llvm --version="$LLVM_CHOCO_VERSION" --allow-downgrade -y --no-progress; then
+              echo "::error::Could not install LLVM $LLVM_CHOCO_VERSION with choco. Pick a version that exists (choco search llvm --exact --all-versions) and set LLVM_CHOCO_VERSION."
+              exit 1
+            fi
+            chosen="$preinstalled"
+            major="$(llvm_major "$chosen")"
+            if [ -z "$major" ] || [ "$major" -lt "$LLVM_MIN_MAJOR" ]; then
+              echo "::error::After installing LLVM $LLVM_CHOCO_VERSION, $chosen reports LLVM ${major:-none}; the runner's MSVC headers need Clang $LLVM_MIN_MAJOR or newer."
+              exit 1
+            fi
           fi
-          echo "LLVM $major is new enough."
+
+          "$chosen/clang-tidy" --version
+          echo "Using LLVM from $chosen"
+          echo "LLVM_BIN=$chosen" >> "$GITHUB_ENV"
 
       # The Visual Studio generator the real build uses does NOT emit a
       # compile_commands.json, so the database comes from a build-free configure
@@ -611,10 +630,8 @@ jobs:
       # The compiler is given as an ABSOLUTE PATH rather than "clang-cl": the
       # runner's PATH also carries Visual Studio's own bundled LLVM
       # (VC\Tools\Llvm\x64\bin), and which one a bare name resolves to is not
-      # something this job should leave to chance — $LLVM_BIN is the one whose
-      # version the step above checked, and the one clang-tidy runs from below.
-      # (Today a bare name happens to resolve to the same binary; this just stops
-      # that from being luck.)
+      # something this job should leave to chance — $LLVM_BIN is the one the step
+      # above selected and checked, and the one clang-tidy runs from below.
       #
       # Only CMAKE_CXX_COMPILER is set. The project is declared LANGUAGES CXX, so
       # no C compiler is ever looked for; CMake reported the CMAKE_C_COMPILER that
@@ -663,15 +680,17 @@ jobs:
   #   main -> refresh the rolling "stable" release with the min-nano_structure bundle.
   #   PR   -> refresh a per-branch "dev-<branch>" prerelease with min-nano_structureDev.
   # Rolling tags are deleted and recreated so they always point at this build.
-  # 公開する対象が無い実行（フォーク PR / main 以外での workflow_dispatch）では、
+  # 公開する対象が無い実行（フォーク PR / main 以外での workflow_dispatch・schedule）では、
   # 下の job-level if でジョブごとスキップする。
   release:
     needs: [build-mac, build-windows, tidy-mac, tidy-windows]
 
     # 公開できる実行でだけジョブを起動する。公開に至る組み合わせは次の 2 つだけ
     # なので、ここで先に振り分ける:
-    #   - main への push / main での workflow_dispatch → stable リリース
-    #   - 同一リポジトリのブランチから出た PR         → dev-<branch> プレリリース
+    #   - main への push / main での workflow_dispatch・schedule → stable リリース
+    #     （workflow_dispatch・schedule は stable-release-healthcheck.yml が stable の
+    #     取りこぼしを公開し直すときのもの）
+    #   - 同一リポジトリのブランチから出た PR → dev-<branch> プレリリース
     # フォーク PR の GITHUB_TOKEN は読み取り専用でリリースを作れないため除外する。
     # ジョブがスキップされてもチェックの結論は skipped（＝失敗ではない）なので、
     # ブランチ保護や ci-wait の判定には影響しない。
@@ -684,7 +703,8 @@ jobs:
     if: >-
       (github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository)
-      || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      || github.event_name == 'schedule')
       && github.ref == 'refs/heads/main')
 
     runs-on: ubuntu-latest
@@ -727,9 +747,9 @@ jobs:
         run: ls -l dist
 
       - name: Publish stable release (main)
-        # Runs on a push to main, and on a manual/scheduled re-dispatch of this
-        # workflow on main (the health-check workflow uses that to republish a
-        # stable release that was missed — see stable-release-healthcheck.yml).
+        # Runs on a push to main, and when stable-release-healthcheck.yml (scheduled
+        # or dispatched by hand) calls this workflow on main to republish a stable
+        # release that was missed.
         # ジョブ側の if が「main への push / dispatch」か「同一リポジトリの PR」の
         # どちらかにすでに絞っているので、ここは PR かどうかで振り分けるだけでよい
         # （同じ条件を 2 か所に書かない）。
@@ -749,7 +769,7 @@ jobs:
           # A missed stable release can go unnoticed, so retry with a long backoff
           # to ride out an extended GitHub API outage. If every attempt still
           # fails, the scheduled stable-release-healthcheck.yml notices the drift
-          # and re-dispatches this build to republish.
+          # and calls this workflow (workflow_call) on main to republish.
           publish() {
             gh release delete stable --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
             gh release create stable \

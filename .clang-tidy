@@ -39,6 +39,23 @@
 #   * clang-diagnostic-delayed-template-parsing-in-cxx20 — the Windows job passes
 #     -fdelayed-template-parsing so clang-tidy can parse the SDK's MSVC template
 #     headers (see build.yml); Clang 20 deprecates that flag but it still works.
+#
+# Disabled because they are newer than the clang-tidy 18 that lint.yml and
+# tidy-mac pin, while tidy-windows runs the LLVM its runner's MSVC headers
+# demand (22 or newer; build.yml). Leaving them on would hold only the Windows
+# job to them, so the same sources would pass on Linux / macOS and fail on
+# Windows. Turn them on together, for every job, when the pinned clang moves up:
+#   * readability-math-missing-parentheses              (clang-tidy 19)
+#   * portability-avoid-pragma-once                     (21)
+#   * cppcoreguidelines-pro-bounds-avoid-unchecked-container-access (21)
+#   * cppcoreguidelines-use-enum-class                  (21)
+#   * bugprone-derived-method-shadowing-base-method     (21)
+#   * readability-use-concise-preprocessor-directives   (21)
+#   * readability-inconsistent-ifelse-braces            (22)
+#   * modernize-avoid-c-style-cast                      (22; also duplicates the
+#     disabled cppcoreguidelines-pro-type-cstyle-cast above)
+#   * bugprone-throwing-static-initialization           (22; the former
+#     cert-err58-cpp, which this file never enabled)
 Checks: >
   clang-analyzer-*,
   bugprone-*,
@@ -75,7 +92,16 @@ Checks: >
   -clang-diagnostic-inconsistent-missing-override,
   -clang-diagnostic-delayed-template-parsing-in-cxx20,
   -modernize-use-designated-initializers,
-  -bugprone-easily-swappable-parameters
+  -bugprone-easily-swappable-parameters,
+  -readability-math-missing-parentheses,
+  -portability-avoid-pragma-once,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -cppcoreguidelines-use-enum-class,
+  -bugprone-derived-method-shadowing-base-method,
+  -readability-use-concise-preprocessor-directives,
+  -readability-inconsistent-ifelse-braces,
+  -modernize-avoid-c-style-cast,
+  -bugprone-throwing-static-initialization
 
 # Treat every enabled diagnostic as an error so CI fails on any regression.
 WarningsAsErrors: "*"

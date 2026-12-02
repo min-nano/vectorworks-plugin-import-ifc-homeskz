@@ -39,15 +39,10 @@ name: Tests
 # Linux runner — no ~800 MB SDK download — so they are fast and work on pull
 # requests from forks too (the comment step is then skipped, see below).
 
+# ci.yml から呼び出される（workflow_call）。起点のイベント（main への push・PR）と、同じ PR の
+# 実行を新しい push で停止する concurrency は ci.yml が持つ（docs/development/ci/README.md）。
 on:
-  push:
-    branches: [main]
-  pull_request:
-
-# One test run per ref; a new push cancels an in-flight run for that ref.
-concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_call:
 
 jobs:
   test:
