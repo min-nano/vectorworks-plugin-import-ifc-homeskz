@@ -72,7 +72,7 @@
 | 注釈（寸法・データタグ・レベル基準線）のクラス名 `kDimensionClass`・PIO のプロファイルグループの取り出し（`HeldProfileGroup`。直接と aux の両方を参照する）・文字列のオブジェクト変数（`SetTextVariable`）・寸法規格の一覧と文字スタイル（`DimensionStandards` / `DimensionStandardTextStyle`） | `draw/DrawUtil` |
 | SDK へ渡す数値の列挙（`LayerKind` / `LayerVisibility` / `ClassVisibility` / `ObjectNodeType` / `ObjectVariable` / `StoryBoundSlot`。生の short に名前を付ける唯一の場所）・高さ基準の変換（`StoryBoundData`） | `draw/DrawUtil` |
 | オブジェクト変数の書き込み（`SetBooleanVariable` / `SetRealVariable` / `SetPointVariable`）・クラス分けと属性の by-class 化（`SetClassWithAttributes`。構造材 PIO は生成する前に既定として設定する `ScopedCreationClass` ＋ `FinishCreatedWithClass`） | `draw/DrawUtil` |
-| PIO 定義の先出し（`PrepareCustomObjectDefinition`）・PIO のパラメータを読む口（`PioParamString`）・構造用途の述語（`StructuralUseOf`）・シンボル定義の有無（`HasSymbolDefinition`） | `draw/DrawUtil` |
+| PIO 定義の先出し（`PrepareCustomObjectDefinition`）・パス型の PIO の生成（`CreatePathCustomObject`。Vectorworks 2025 の SDK との引数の違いを吸収する）・PIO のパラメータを読む口（`PioParamString`）・構造用途の述語（`StructuralUseOf`）・シンボル定義の有無（`HasSymbolDefinition`） | `draw/DrawUtil` |
 | 描画ループの中止判定と歩進（`AdvanceProgress`）・診断の 1 文（`AppendCount`）・診断行の連結（`AppendLine`）・登場順の dedupe（`PushUnique`） | `draw/DrawUtil` |
 | 収まり判定の遊び（`kFitTol`。**遊びは緩める向きに加える**）・収まらなかった 1 枚目の実測の文言（`DescribeFitOverflow` / `DescribePaperSize`） | `draw/DrawUtil` |
 | シートレイヤの用意とビューポートの仕上げ・用紙と印刷可能領域の読み取り（`SheetPaperArea`）・測って動かす位置合わせ（`MeasureViewport` / `RefreshViewport` / `MoveViewportBy`）・断面の向きをビュー行列へ反映する（`CopySectionViewMatrix`。注釈のレベル基準線に高さを出す） | `draw/DrawUtil` |
