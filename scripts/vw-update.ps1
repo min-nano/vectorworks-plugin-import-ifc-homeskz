@@ -262,10 +262,10 @@ function Find-ZipUrl($release, [string] $name, [string] $suffix) {
 # なくなる）。1 つのリリースが持つ配布 zip はチャンネルと版ごとに 1 つだけで、版ごとの末尾が
 # 互いに他方の末尾にならない（Get-VersionedZipSuffix の注記）ので、取り違えは起きない。
 function Get-PluginZipUrl($release, [string] $name) {
-    $url = Find-ZipUrl $release $name (Get-VersionedZipSuffix)
+    $url = Find-ZipUrl -release $release -name $name -suffix (Get-VersionedZipSuffix)
     if ($url) { return $url }
     if ($VW_TARGET_VERSION -ne $VW_UNTAGGED_VERSION) { return $null }
-    return (Find-ZipUrl $release $name $VW_ZIP_SUFFIX)
+    return (Find-ZipUrl -release $release -name $name -suffix $VW_ZIP_SUFFIX)
 }
 
 # Get-PluginDir: そのプラグインが持つフォルダ（<Plug-Ins>\<name>\）。**インストーラと
