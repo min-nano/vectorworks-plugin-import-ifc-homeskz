@@ -14,8 +14,7 @@
   で取得します。通常はこちらを使います。
 - **dev** — PR を開いている作業ブランチのビルドのプレリリース（タグ
   `dev-<ブランチ名>-<PR 番号>-<短い sha>`。push のたびに増え、PR を閉じると消えます）。
-  作業中のブランチを試すときに使います。stable に無い開発用の機能
-  （[MCP ブリッジ](mcp-bridge.md)）を含みます。
+  作業中のブランチを試すときに使います。
 
 stable と dev を並べて入れることはできません（同じ名前なので置き換わります）。dev を試した後に
 stable へ戻すには、stable を入れ直します。
@@ -29,7 +28,6 @@ stable へ戻すには、stable を入れ直します。
   └── min-nano_structure/
         ├── min-nano_structure.vwlibrary
         ├── min-nano_structure.vwpayload
-        ├── vw-mcp-server.py
         └── vw-uninstall.sh
 ```
 
@@ -137,8 +135,6 @@ powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano_structu
    入っています——**IFC (ホームズ君) 取り込み…** と
    **アップデータを確認 (みんなの構造設計支援)** を、好きなメニューへドラッグして
    ください（2 つとも追加しておくと、更新を思い立ったときにすぐ確認できます）。
-   dev の **MCP ブリッジを表示…** は開発用なので、使うときだけ追加すれば
-   十分です（[「MCP ブリッジ」](mcp-bridge.md)）。
 
 ## Windows
 

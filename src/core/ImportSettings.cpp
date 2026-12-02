@@ -1,31 +1,23 @@
 //
-//	core/FeedbackSession.cpp
+//	core/ImportSettings.cpp
 //
-//	実機テストが周をまたいで持ち越すものの実装（意図は core/FeedbackSession.h 参照）。
+//	JSON で渡された取り込み設定の上書きの実装（意図は core/ImportSettings.h 参照）。
 //	【SDK 非依存】ここでは VectorWorks SDK を include しない。
 //
 
-#include "core/FeedbackSession.h"
-#include "core/FeedbackScratch.h"
+#include "core/ImportSettings.h"
 #include "core/ImportOptions.h"
 #include "core/Json.h"
-#include "core/Trace.h"
 
-#include <cstddef>
-#include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
-#include <system_error>
 #include <vector>
 
 namespace HomeskzIfcImport::core
 {
 	namespace
 	{
-		// 値に混ざってはいけないもの（改行）を取り除き、前後の空白を削る。**行の書式が
-		// key=value 1 行きりである以上、改行を含む値は書けない**——切り詰めるより
-		// 取り除いたほうが、再度読み込んだときに「途中で切れた行」を値と誤読せずに済む。
+		// 名前に混ざってはいけないもの（改行）を取り除き、前後の空白を削る。シンボル名・
+		// スタイル名・寸法規格の名前は 1 行なので、改行や前後の空白は渡す側の書き損じである。
 		std::string sanitize(const std::string& value)
 		{
 			std::string out;
@@ -191,7 +183,7 @@ namespace HomeskzIfcImport::core
 		}
 	} // namespace
 
-	bool applyTestSettings(const Json& settings, ImportOptions& options, std::string& error)
+	bool applyImportSettings(const Json& settings, ImportOptions& options, std::string& error)
 	{
 		if (settings.isNull())
 			return true;
@@ -243,143 +235,5 @@ namespace HomeskzIfcImport::core
 				return false;
 		}
 		return true;
-	}
-
-	std::string formatFeedbackSession(const FeedbackSession& session)
-	{
-		std::ostringstream out;
-		// 先頭に版を置く。**形を変えるときはここを上げ、読む側で分岐する**。
-		out << "# HomeskzIfcImport 実機テストが保存した図面（自動生成。手で消してよい）\n";
-		out << "version=2\n";
-		// 自分で保存した図面（次の周の頭で閉じる相手）。**1 つ 1 行**。
-		for (const std::string& doc : session.ownedDocuments)
-			out << "owned.doc=" << sanitize(doc) << "\n";
-		return out.str();
-	}
-
-	FeedbackSession parseFeedbackSession(const std::string& text)
-	{
-		FeedbackSession session;
-		std::istringstream in(text);
-		std::string line;
-		while (std::getline(in, line))
-		{
-			// CRLF で書かれたファイル（Windows で手直しされたもの）も読めるように。
-			if (!line.empty() && line.back() == '\r')
-				line.pop_back();
-			if (line.empty() || line[0] == '#')
-				continue;
-			const std::string::size_type eq = line.find('=');
-			if (eq == std::string::npos)
-				continue;
-			const std::string key = sanitize(line.substr(0, eq));
-			const std::string value = sanitize(line.substr(eq + 1));
-
-			// M42 までの記憶にある条件の行（ifc / round / build / tally / template /
-			// baseline / role.* など）は、知らない行として通知せずに読み飛ばす（M43）。
-			// **重ねて読む**。空の行は閉じる相手にならないので捨てる。
-			if (key == "owned.doc" && !value.empty())
-				session.ownedDocuments.push_back(value);
-		}
-		return session;
-	}
-
-	std::string defaultFeedbackSessionPath()
-	{
-		// 試験用の差し替え（無 SDK テストと、実機で置き場所を変えたいとき）。
-		std::string custom = trace::envValue("HOMESKZ_IFC_FEEDBACK_STATE");
-		if (!custom.empty())
-			return custom;
-
-		// Windows は LOCALAPPDATA、macOS は HOME/Library/Application Support。どちらの
-		// 環境変数も GUI アプリの子プロセスに必ず入っている。
-		//
-		// **フォルダ名（HomeskzIfcImport）は識別子なので、プラグインの改名に追随させない。**
-		// 付け替えると、実機テストが保存した図面の記録と直近の報告が警告なしに参照できなく
-		// なる。同梱スクリプトが同じフォルダから読むトークンも同じ理由で据え置いて
-		// ある（scripts/vw-token.ps1 の Get-TokenFilePath）。
-		const std::string localAppData = trace::envValue("LOCALAPPDATA");
-		if (!localAppData.empty())
-			return localAppData + "\\HomeskzIfcImport\\feedback.txt";
-
-		const std::string home = trace::envValue("HOME");
-		if (!home.empty())
-			return home + "/Library/Application Support/HomeskzIfcImport/feedback.txt";
-
-		return "";
-	}
-
-	bool readFeedbackSession(const std::string& path, FeedbackSession& out)
-	{
-		if (path.empty())
-			return false;
-		const std::ifstream in(path, std::ios::binary);
-		if (!in)
-			return false;
-		std::ostringstream buffer;
-		buffer << in.rdbuf();
-		out = parseFeedbackSession(buffer.str());
-		return true;
-	}
-
-	bool writeFeedbackSession(const std::string& path, const FeedbackSession& session)
-	{
-		if (path.empty())
-			return false;
-
-		// 置き場所（…/HomeskzIfcImport/）はまだ無いのが普通なので用意する。**例外を
-		// 投げない版を使う**——記録を残せないだけで取り込み自体は続けられる。
-		std::error_code ec;
-		const std::filesystem::path file(path);
-		if (file.has_parent_path())
-			std::filesystem::create_directories(file.parent_path(), ec);
-
-		std::ofstream out(path, std::ios::binary | std::ios::trunc);
-		if (!out)
-			return false;
-		const std::string text = formatFeedbackSession(session);
-		out.write(text.data(), static_cast<std::streamsize>(text.size()));
-		return out.good();
-	}
-
-	void clearFeedbackSession(const std::string& path)
-	{
-		if (path.empty())
-			return;
-		std::error_code ec;
-		std::filesystem::remove(std::filesystem::path(path), ec);
-	}
-
-	std::string testReportPathFor(const std::string& sessionPath)
-	{
-		// **文字列のまま差し替える。** std::filesystem::path へ通すと、Windows では UTF-8 の
-		// パスが ANSI のコードページとして読まれ、日本語のユーザー名が文字化けする。
-		if (sessionPath.empty())
-			return "";
-		const std::string::size_type slash = sessionPath.find_last_of("/\\");
-		if (slash == std::string::npos)
-			return "last-round.md";
-		return sessionPath.substr(0, slash + 1) + "last-round.md";
-	}
-
-	bool isOwnedTestDocument(const FeedbackSession& session, const std::string& openPath,
-							 const std::string& scratchRoot)
-	{
-		if (openPath.empty() || scratchRoot.empty())
-			return false;
-		for (const std::string& owned : session.ownedDocuments)
-		{
-			// **置き場の外を指す記録は、一致していても対象にしない**（安全弁の 2 つ目）。
-			if (!pathIsInside(owned, scratchRoot))
-				continue;
-			if (owned == openPath)
-				return true;
-			std::error_code ec;
-			if (std::filesystem::equivalent(std::filesystem::path(owned),
-											std::filesystem::path(openPath), ec) &&
-				!ec)
-				return true;
-		}
-		return false;
 	}
 } // namespace HomeskzIfcImport::core

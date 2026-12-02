@@ -39,7 +39,7 @@ C/C++ を対象とするジョブ:
   actionlint が担当）。
 - **`ruff`** — 自動レビューのスクリプト（`scripts/review/review.py`）の整形の確認と静的解析
   です。規則は ruff の既定のまま、桁数（100）だけを `scripts/review/ruff.toml` に書いています。
-  `scripts/` の他の Python（`tidy-cache-key.py`・`mcp/vw-mcp-server.py` など）は対象にしません
+  `scripts/` の他の Python（`tidy-cache-key.py`・`vw-dump-pio-fields.py`）は対象にしません
   （[自動レビュー](../ci/pr-review.md)）。
 - **`psscriptanalyzer`**（PSScriptAnalyzer）— Windows 版アップデータとインストーラ
   （`scripts/*.ps1`）の PowerShell 静的解析です。未承認の動詞・未使用パラメータ・危険な null 比較など

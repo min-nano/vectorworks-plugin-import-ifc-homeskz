@@ -43,28 +43,6 @@
   定数で、縮尺に追随しない記号・タグのぶんは縮尺が上がるほど足りなくなる。直すには記号と
   タグが用紙で占める幅の実測が要る（[M29「見積もりの単位が合っていない」](milestones/m29-fit-overflow-jitter.md#見積もりの単位が合っていない構造上の限界数字が出てから直す)）。
 - **完了報告をモーダルのままにするか**は実使用の感触待ち。
-- **MCP ブリッジ（M24 / M30）の実機確認で残っているもの。** 繋がって Claude から図面を
-  読めること（[M24「探し方は実機で外した」](milestones/m24-mcp-bridge.md#探し方は実機で外したtmpdir-が来ない)の修正のあと・M30 の 2 周目）と、
-  時計の中からの実機テストの 1 周・更新・再起動（[M38「実機で分かったこと」](milestones/m38-local-mcp-verification.md#実機で分かったことpr-188-の確認)）は確かめた。
-  残るのは [M30「まだ確かめていないこと（実機）」](milestones/m30-mcp-resident.md#まだ確かめていないこと実機)の 2 つと、種別番号の読み替え表が実物と合っているか。**種別番号 → 名前の一覧**が欲しくなったら、SDK
-  リファレンス側へ調査を依頼する（本リポジトリでは調べない）。
-- **macOS の探し方は CI では試されない**（`McpServerTests` を回すのは Linux のランナー
-  だけで、`darwin_user_temp_dir` の枝はそこでは走らない）。実機で `vw_bridge_status` の
-  「探した場所」に `/var/folders/…/T/…-mcp` が並ぶことを目視で確認すること。
-- **（M38 の運用で決着）ブリッジはクラウドのセッションからは使えない。** 受け渡しが
-  ローカルのファイルなので、繋がるのは**同じ計算機で動いている Claude** だけ。claude.ai/code
-  のリモートセッション（＝M37 までこの開発を回していた側）へ図面の中身を渡すには、結局その場の
-  Claude に読ませた結果を人が貼ることになる。**往復が不要になるのは「画面を読んで文章にする」
-  ぶんだけ**で、そこは読み違いが入らなくなる分だけ確かに良くなっている、という位置づけ。
-  **M38 の運用での答え**: 実機確認の周は Mac で `claude remote-control` から起動した
-  ローカルのセッションが回し、人は iOS からそれを操作する。ローカルには GitHub MCP も PR の
-  購読も無いので、GitHub は `gh` の認証でアクセスし（`scripts/ci-common.sh` が `gh auth token` を
-  取得する）、レビューは周の区切りに確認する。橋をクラウドへ開く案は採らない（隠れていても
-  受け付ける作りの前提が「同じ計算機の同じ利用者」なので）。手順は開発ガイドの
-  [「ローカルセッションの準備」](../development/live-test/local-session-setup.md)。
-- **MCP ブリッジで図面を直接「書く」道具はまだ無い**（図面を書くのは、本番の取り込みと
-  同じ経路で 1 周を走らせる `vw_run_test` だけ。M38）。追加するときは undo の作法を通すこと
-  （[M24「v1 は読むだけ」](milestones/m24-mcp-bridge.md#v1-は読むだけ)）。
 - **（済）実機フィードバックの往復に残る手仕事は「取り消し」だけ（M24）。** 前の周の図の
   戻し方は M25 で取り消し・作業ファイル・レイヤ削除の 3 段にし、M39 で**毎周テンプレートから
   開いた新しい図面へ描画する**形に置き換えた（[M39](milestones/m39-test-from-template.md)）。
@@ -102,31 +80,6 @@
   本当の自由端が大半だが、**柱の断面から 100mm 以上外れた端**（実測の最小はみ出しは 80〜145mm）
   が各モデルに十数件ある。取り付く相手を柱・横架材のどちらとも判定できていないので、必要になったら
   「何にも取り付いていない端」を診断へ出して実物と照合する。
-- **殻のファイルのコメントに古い記述が残っている（次に殻を変更する PR で直す）。** 直すと殻の ID
-  （`VW_SHELL_ID`）が変わり、利用者に再起動を求めるので、殻を直す用事のある PR に含める
-  （PR #198 の点検で見つけたもの）:
-  - `CMakeLists.txt` … 「殻の sources」の「メニュー 2 つと PIO 2 つ」→ メニュー 4（うち dev だけ 2）・
-    パレット 1・PIO 2。冒頭の README「プラグイン識別子」→ `docs/development/identifiers.md`。
-    「the plug-in links it」「draw/ is compiled into the plug-in target」→ 本体（payload）。
-  - `src/ModuleMain.cpp` … README「SDK ドキュメント」→ `docs/development/sdk-docs.md`。
-    「確認の入口は 2 つ」→ 4 つ（取り込み・アップデータ・実機テスト・MCP の `vw_update`）。
-  - `src/Updater.h` … 「入口は次の 2 つだけ」→ 4 つ。節名の無い `docs/DEVELOPMENT.md` →
-    `docs/development/auto-update/restart.md`（`src/Updater.cpp` も同じ）。
-  - `src/UpdaterHost.h` … 副作用の列挙に `DropLoadedPayload` が抜けている（実際は 6 つ）。
-    `Silent` の説明が取り込みのついでだけ。
-  - `src/UpdaterParse.h` … 「Updater.cpp」→ `UpdaterFlow.cpp`（2 か所）。`ResolveDevSelection` の
-    説明が `FindDevBuildForBranch` の上に付いている。`FindDevBuildForBranch` の用途はいま
-    `Silent` の確認と `RemoteDevUpdateWith`。
-  - `src/PayloadHost.cpp` … 冒頭の「印は std::filesystem で分岐しない」と、`StampOf`（std::filesystem を
-    使わない）の説明が食い違う。
-  - `src/PayloadAbi.h` … 殻に残るものの列挙に、パレットの登録と MCP から頼まれる更新・再起動が無い。
-  - `src/Extensions/ExtMenu.cpp` … 「入れられなかった・殻まで変わった、のどちらかで取り込みへ
-    進まない」→ 進まないのは入れられなかったときだけ（**実装が正**。`src/UpdaterHost.h` の戻り値）。
-  - `src/Extensions/ExtMcpPalette.cpp` … M38 で削除された `ExtFeedbackPalette.cpp` への参照。
-  - `src/Extensions/ExtMcpMenu.h` … メニュー名（「MCP ブリッジを表示…」。dev ビルドだけ）。参照先の
-    CLAUDE.md「ビルド・リント・リリース」→「命名」と `docs/development/identifiers.md`。
-  - `src/Extensions/ExtShearWall.h` … 「dev ビルド（と HOMESKZ_IFC_TRACE 指定時）は診断ログへ書く」→
-    取り込みの最中に書く。`draw/ShearWall` の `applyShearWallLayerScale` → `draw/Sheet` の
-    `applyPlanLayerScale`。
-  - `src/Extensions/ExtColumnMark.cpp` / `ExtShearWall.cpp` … どのページにも無い節 M12「ローカル確認」
-    「追随の契機」（parse/ draw/ に倣って番号だけにする）。
+- **（済。M45）殻のファイルのコメントに古い記述が残っていた**（PR #198 の点検で見つけたもの）。殻を変える
+  M45（MCP ブリッジの廃止）で直した。MCP に関わる記述（メニューとパレットの数・`vw_update` の入口・
+  `ExtMcpPalette` / `ExtMcpMenu` の参照）は、ブリッジごと無くなったので解消した。
