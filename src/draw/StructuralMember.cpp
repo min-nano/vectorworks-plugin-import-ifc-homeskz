@@ -413,8 +413,10 @@ namespace HomeskzIfcImport::draw
 				// （同 Findings。平面上の長さは関わらない）。構造材のパスは必ず CreatePath で
 				// 両端とも kPathPlaneZ に生成するので、横架材・柱・垂木のどれも条件を満たす。
 				// **パスに Z を持たせる実装へ戻すなら、ここも true へ戻すこと。**
-				object = gSDK->CreateCustomObjectPath(kStructuralMember, spec.path, spec.profile,
-													  false /* doRegen */);
+				// （Vectorworks 2025 向けのビルドでは doRegen を渡せず、生成時にも再計算される。
+				// draw/DrawUtil の CreatePathCustomObject。）
+				object = CreatePathCustomObject(kStructuralMember, spec.path, spec.profile,
+												false /* doRegen */);
 			}
 			if (object == nil)
 				return result;

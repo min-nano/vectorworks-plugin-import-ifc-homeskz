@@ -41,9 +41,18 @@
   静的解析の `tidy-mac` / `tidy-windows` です。4 つとも**同時**に走り、互いを待ちません
   （clang-tidy はビルドより時間がかかるので、ビルドの中に置かず並走させています。
   詳細は[「SDK 依存コードの静的解析」](../lint/clang-tidy-sdk.md)）。
+- **ビルドジョブは対象の Vectorworks の版ごとの行列**です（2026 と 2025）。2026 の行は
+  チェック名が従来どおり `build-mac` / `build-windows`、2025 の行は `build-mac (VW 2025)` /
+  `build-windows (VW 2025)` です。2025 の行は 2025 の SDK と `-DVW_TARGET_VERSION=2025` で
+  ビルドし（[Vectorworks 2025 向けのビルド](../build.md#vectorworks-2025-向けのビルド)）、
+  成果物を artifact（`vwlibrary-zips-vw2025` / `vlb-zips-vw2025`）に上げるだけで、
+  **リリースには載せません**（インストール済みのアップデータは版を区別せずにアセットを
+  選ぶため）。`release` は 2025 の行も `needs` で待つので、2025 でビルドできない変更は
+  リリースもされません。clang-tidy は 2026 の SDK でだけ走らせます。
 - SDK は一度だけダウンロードし、（トリミングした）SDK を**キャッシュ**するので、大きな
   zip は以降の実行で再ダウンロードされません。強制的に再ダウンロードするには
-  `VW_SDK_CACHE_KEY` を上げます。値はプラットフォームごとに 1 つですが、`build.yml` の
+  `VW_SDK_CACHE_KEY` を上げます。値はプラットフォームと版ごとに 1 つですが（2025 の
+  SDK の鍵はビルドジョブの行列にだけあります）、`build.yml` の
   ビルドジョブと `tidy-*` ジョブ、および `ci-debug.yml` に同じ値が書いてあるので、
   **すべて揃えて**変えてください（SDK の同一性として clang-tidy の結果キャッシュの鍵にも
   入ります。[「clang-tidy の結果キャッシュ」](../lint/clang-tidy-cache.md)）。SDK を
