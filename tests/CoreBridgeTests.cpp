@@ -96,8 +96,8 @@ TEST(bridge_spool_dir_is_the_same_rule_on_both_sides)
 	// 末尾の区切りは追加しない（一時ディレクトリの綴りが環境によって揺れる）。
 	CHECK_EQ(bridgeSpoolDir("/tmp/", "min-nano_structure"),
 			 std::string("/tmp/min-nano_structure-mcp"));
-	CHECK_EQ(bridgeSpoolDir("C:\\Users\\me\\AppData\\Local\\Temp\\", "min-nano_structureDev"),
-			 std::string("C:\\Users\\me\\AppData\\Local\\Temp/min-nano_structureDev-mcp"));
+	CHECK_EQ(bridgeSpoolDir("C:\\Users\\me\\AppData\\Local\\Temp\\", "min-nano_structure"),
+			 std::string("C:\\Users\\me\\AppData\\Local\\Temp/min-nano_structure-mcp"));
 }
 
 TEST(bridge_id_charset_is_the_only_gate)

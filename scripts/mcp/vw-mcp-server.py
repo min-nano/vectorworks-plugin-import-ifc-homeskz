@@ -5,12 +5,12 @@
 #   Claude ──MCP(stdio/JSON-RPC)──▶ このスクリプト
 #                                     │ <id>.req.json を書く／<id>.res.json を待つ
 #                                     ▼
-#                        スプール（一時ディレクトリの min-nano_structureDev-mcp）
+#                        スプール（一時ディレクトリの min-nano_structure-mcp）
 #                                     ▲
 #                                     │ 読み取る／応答する
 #                               Vectorworks（起動している間ずっと。殻の時計が読み取る。M41）
 #
-# 【開発版専用】（M38）ブリッジを持つのは開発版（min-nano_structureDev）のプラグインだけで、
+# 【開発版専用】（M38）ブリッジを持つのはプレリリース（PR のビルド）のプラグインだけで、
 # ローカルの Claude Code がこのリポジトリを開いたとき `.mcp.json` からこのサーバを起動する。
 # 図面を読むだけでなく、診断ログと実機テストの報告を読み、新しいビルドを入れ、再起動し、
 # 実機テストを走らせられる——**PR のコメントを介さずに実機確認を回す**ための道具である。
@@ -55,7 +55,7 @@
 #
 # 環境変数:
 #   VW_MCP_SPOOL   スプールの場所を明示する（プラグイン側と同じ値にすること）
-#   VW_MCP_PLUGIN  プラグイン名（既定 min-nano_structureDev。ブリッジは開発版にしか無い）
+#   VW_MCP_PLUGIN  プラグイン名（既定 min-nano_structure。ブリッジはプレリリースのビルドにしか無い）
 #   VW_MCP_TIMEOUT 1 件あたりの待ち時間（秒。既定 30。道具の表が timeoutSeconds を
 #                  持つものはそちらが優先——実機テストの 1 周は 1 分以上かかる）
 #   VW_MCP_LEASE_IDLE 占有を解くまでの、最後の操作からの秒数（既定 3600。M42）
@@ -94,7 +94,7 @@ MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "vectorworks-bridge"
 SERVER_VERSION = "0.1.0"
 
-DEFAULT_PLUGIN = "min-nano_structureDev"
+DEFAULT_PLUGIN = "min-nano_structure"
 DEFAULT_TIMEOUT = 30.0
 
 # vw_launch の既定。**プラグインは Vectorworks 2026 用**なので、その版だけを探す
@@ -1011,7 +1011,7 @@ def bridge_status_result(bridge, notify=None):
                 "それより古い開発版なら、図面を開いてメニュー「MCP ブリッジを表示…」を"
                 "1 回実行してください（パレットが出ている間だけ受け付けます）。"
                 "それでも見つからないときは、プラグイン名（環境変数 VW_MCP_PLUGIN。既定は"
-                "min-nano_structureDev）か、スプールの場所（環境変数 VW_MCP_SPOOL）を"
+                "min-nano_structure）か、スプールの場所（環境変数 VW_MCP_SPOOL）を"
                 "確かめてください。"
             ),
         }

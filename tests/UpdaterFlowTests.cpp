@@ -456,7 +456,7 @@ TEST(dev_selecting_a_build_installs_it)
 	if (args.size() == 3)
 	{
 		CHECK_EQ(args[1], "https://ex.com/y.zip"); // the SECOND candidate
-		CHECK_EQ(args[2], "min-nano_structureDev");
+		CHECK_EQ(args[2], "min-nano_structure");
 	}
 	// Like the stable channel, success is reported by the restart question.
 	CHECK_EQ(static_cast<std::size_t>(h.informs.size()), static_cast<std::size_t>(0));
@@ -629,7 +629,7 @@ TEST(dev_silent_check_offers_the_same_branchs_newer_build)
 	if (args.size() == 3)
 	{
 		CHECK_EQ(args[1], "https://ex.com/x.zip"); // 同じブランチのほう
-		CHECK_EQ(args[2], "min-nano_structureDev");
+		CHECK_EQ(args[2], "min-nano_structure");
 	}
 	// 最初に出るのは「入れますか？」で、勝手には入れない。
 	if (!h.asks.empty())

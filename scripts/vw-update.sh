@@ -3,11 +3,13 @@
 # vw-update.sh — download the latest CI build of the min-nano_structure Vectorworks plug-in
 # and install it into your Vectorworks 2026 Plug-Ins folder.
 #
-# Two channels, two separately-named plug-ins that can be installed at once:
+# One plug-in ("min-nano_structure.vwlibrary"), two kinds of build that replace
+# each other (docs/development/auto-update/channels.md):
 #
-#   stable  -> "min-nano_structure.vwlibrary"     from the rolling "stable" release (main).
-#   dev     -> "min-nano_structureDev.vwlibrary"  from a per-branch "dev-<branch>" prerelease;
-#              you pick which branch's build to install.
+#   stable  -> the latest release (GitHub's "latest": the newest build of main,
+#              tagged 0.0.0-<sha>).
+#   dev     -> a pull request's prerelease (tagged dev-<slug>-<PR>-<sha>); you pick
+#              which branch's newest build to install.
 #
 # Flow: check the latest build, tell you whether a newer one is available, then
 # let you choose: 更新しない / 更新だけ (skip / update only). These interactive
@@ -275,6 +277,42 @@ release_branch() { # file, index-prefix -> branch name or ""
 	jval "$1" "${2}.body" | sed -n 's/^branch=//p' | head -n 1 | tr -d '\r'
 }
 
+# dev_builds: 開発版ビルド（タグが dev- で始まるプレリリース）を、**ブランチごとに最新の 1 つ
+# だけ**、配布 zip のあるものに限って並べる。
+#   出力: tag<TAB>commit<TAB>name<TAB>url<TAB>branch
+# タグはビルドごとに新しく付く（dev-<slug>-<PR 番号>-<短い sha>）ので、1 つのブランチに push の
+# 数だけプレリリースが並ぶ。GitHub の一覧は新しいものから返るので、ブランチごとに最初に現れた
+# ものが最新である。ブランチはリリース本文の branch= で見分け、無ければ表示名
+# （"Dev: <branch> (<sha>)"）から取り出す。
+dev_builds() { # file
+	local f="$1" i=0 tag name commit url branch key seen=$'\n'
+	# scripts/dev-tag.sh の形だけを開発版ビルドとする（以前の転がりタグ dev-<branch> は、
+	# 別の名前の開発版プラグイン min-nano_structureDev を配っていたので入れない）。
+	local pattern='^dev-(.*-)?[0-9]+-[0-9a-f]{7}$'
+	while [ "$i" -lt 100 ]; do
+		tag="$(jval "$f" "${i}.tag_name")"
+		[ -n "$tag" ] || break
+		[[ "$tag" =~ $pattern ]] || { i=$((i + 1)); continue; }
+		case "$tag" in
+			dev-*)
+				name="$(jval "$f" "${i}.name")"
+				commit="$(jval "$f" "${i}.target_commitish")"
+				url="$(plugin_zip_url "$f" "${i}.assets" "min-nano_structure" || true)"
+				branch="$(release_branch "$f" "$i")"
+				[ -n "$name" ] || name="$tag"
+				key="$branch"
+				[ -n "$key" ] || key="$(printf '%s' "$name" | sed -n 's/^Dev: \(.*\) ([0-9a-f]*)$/\1/p')"
+				[ -n "$key" ] || key="$tag"
+				if [ -n "$url" ] && [[ "$seen" != *$'\n'"$key"$'\n'* ]]; then
+					seen="${seen}${key}"$'\n'
+					printf '%s\t%s\t%s\t%s\t%s\n' "$tag" "$commit" "$name" "$url" "$branch"
+				fi
+				;;
+		esac
+		i=$((i + 1))
+	done
+}
+
 # find_asset_url: walk an assets array and return the browser_download_url of the
 # first entry that matches.
 #   file   the JSON file
@@ -497,8 +535,8 @@ apply_choice() { # choice, zip, name
 # Channel flows.
 # ---------------------------------------------------------------------------
 update_stable() {
-	api_get "releases/tags/stable" \
-		|| die "$(api_error "安定版リリース (stable) を取得できませんでした。")"
+	api_get "releases/latest" \
+		|| die "$(api_error "最新のリリースを取得できませんでした。")"
 	local f="$VW_API_FILE"
 	local latest_full; latest_full="$(jval "$f" target_commitish)"
 	local url; url="$(plugin_zip_url "$f" "assets" "min-nano_structure" || true)"
@@ -532,23 +570,13 @@ update_dev() {
 		|| die "$(api_error "リリース一覧を取得できませんでした。")"
 	local f="$VW_API_FILE"
 
-	# Collect the per-branch dev prereleases.
+	# Collect the newest prerelease of each branch (dev_builds).
 	local names=() tags=() commits=() urls=()
-	local i=0 tag name commit url
-	while [ "$i" -lt 100 ]; do
-		tag="$(jval "$f" "${i}.tag_name")"
-		[ -n "$tag" ] || break
-		case "$tag" in
-			dev-*)
-				name="$(jval "$f" "${i}.name")"
-				commit="$(jval "$f" "${i}.target_commitish")"
-				url="$(plugin_zip_url "$f" "${i}.assets" "min-nano_structureDev" || true)"
-				[ -n "$name" ] || name="$tag"
-				names+=("$name"); tags+=("$tag"); commits+=("$commit"); urls+=("$url")
-				;;
-		esac
-		i=$((i + 1))
-	done
+	local tag name commit url branch
+	while IFS=$'\t' read -r tag commit name url branch; do
+		[ -n "$tag" ] || continue
+		names+=("$name"); tags+=("$tag"); commits+=("$commit"); urls+=("$url")
+	done < <(dev_builds "$f")
 	rm -f "$f"
 
 	[ "${#tags[@]}" -gt 0 ] || die "開発版ビルド (dev-*) がまだありません。対象ブランチを push してビルドを走らせてください。"
@@ -565,7 +593,7 @@ update_dev() {
 
 	local url2="${urls[$idx]}" latest="${commits[$idx]:0:7}"
 	[ -n "$url2" ] || die "選択したビルドに配布 zip (*.vwlibrary.zip) が見つかりません。"
-	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structureDev)")"
+	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structure)")"
 
 	local same_note=""
 	[ "$installed" = "$latest" ] && same_note="（このビルドは既にインストール済みです）
@@ -579,8 +607,8 @@ ${same_note}インストール済み: ${installed}
 	[ "$choice" != "更新しない" ] || { echo "skipped."; return; }
 
 	local tmp; tmp="$(mktemp -d)"
-	download "$url2" "$tmp/min-nano_structureDev.vwlibrary.zip" || die "開発版アセットのダウンロードに失敗しました。"
-	apply_choice "$choice" "$tmp/min-nano_structureDev.vwlibrary.zip" "min-nano_structureDev"
+	download "$url2" "$tmp/min-nano_structure.vwlibrary.zip" || die "開発版アセットのダウンロードに失敗しました。"
+	apply_choice "$choice" "$tmp/min-nano_structure.vwlibrary.zip" "min-nano_structure"
 	rm -rf "$tmp"
 }
 
@@ -597,14 +625,14 @@ ${same_note}インストール済み: ${installed}
 #   latest=<commit>
 #   url=<zip download url>
 q_stable() {
-	api_get "releases/tags/stable" \
-		|| { echo "error=$(api_error "stable リリースを取得できませんでした。")"; return 0; }
+	api_get "releases/latest" \
+		|| { echo "error=$(api_error "最新のリリースを取得できませんでした。")"; return 0; }
 	local f="$VW_API_FILE"
 	local latest_full; latest_full="$(jval "$f" target_commitish)"
 	local url; url="$(plugin_zip_url "$f" "assets" "min-nano_structure" || true)"
 	rm -f "$f"
 	if [ -z "$latest_full" ] || [ -z "$url" ]; then
-		echo "error=stable リリースの情報が不完全です。"; return 0
+		echo "error=最新のリリースの情報が不完全です。"; return 0
 	fi
 	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structure)")"
 	echo "installed=${installed}"
@@ -623,28 +651,15 @@ q_dev() {
 	api_get "releases?per_page=100" \
 		|| { echo "error=$(api_error "リリース一覧を取得できませんでした。")"; return 0; }
 	local f="$VW_API_FILE"
-	local bundle; bundle="$(installed_bundle min-nano_structureDev)"
+	local bundle; bundle="$(installed_bundle min-nano_structure)"
 	echo "installed=$(installed_commit "$bundle")"
 	echo "installed-branch=$(installed_branch "$bundle")"
 
-	local i=0 tag name commit url branch
-	while [ "$i" -lt 100 ]; do
-		tag="$(jval "$f" "${i}.tag_name")"
-		[ -n "$tag" ] || break
-		case "$tag" in
-			dev-*)
-				name="$(jval "$f" "${i}.name")"
-				commit="$(jval "$f" "${i}.target_commitish")"
-				url="$(plugin_zip_url "$f" "${i}.assets" "min-nano_structureDev" || true)"
-				branch="$(release_branch "$f" "$i")"
-				[ -n "$name" ] || name="$tag"
-				# Only list builds that actually have a downloadable asset.
-				[ -n "$url" ] && printf 'build\t%s\t%s\t%s\t%s\n' "${commit:0:7}" "$name" \
-					"$url" "$branch"
-				;;
-		esac
-		i=$((i + 1))
-	done
+	local tag commit name url branch
+	while IFS=$'\t' read -r tag commit name url branch; do
+		[ -n "$tag" ] || continue
+		printf 'build\t%s\t%s\t%s\t%s\n' "${commit:0:7}" "$name" "$url" "$branch"
+	done < <(dev_builds "$f")
 	rm -f "$f"
 }
 

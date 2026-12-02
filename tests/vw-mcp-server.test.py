@@ -109,7 +109,7 @@ class FakeVectorworks(threading.Thread):
             pass
 
     def _beat(self):
-        payload = {"plugin": "min-nano_structureDev", "protocol": 1, "beat": int(time.time())}
+        payload = {"plugin": "min-nano_structure", "protocol": 1, "beat": int(time.time())}
         temp = os.path.join(self.spool, "bridge.json.tmp")
         with open(temp, "w", encoding="utf-8") as handle:
             json.dump(payload, handle)
@@ -120,7 +120,7 @@ class FakeVectorworks(threading.Thread):
         if tool == "vw_tools":
             body = {"ok": True, "result": {"tools": self.TOOLS, "protocol": 1}}
         elif tool == "vw_ping":
-            body = {"ok": True, "result": {"plugin": "min-nano_structureDev", "document_open": True}}
+            body = {"ok": True, "result": {"plugin": "min-nano_structure", "document_open": True}}
         elif tool == "vw_restart":
             # プラグインは**応答を書いてから**再起動を頼む。代役は印を消して、しばらく応答しない。
             body = {"ok": True, "result": {"requested": True}}
@@ -213,7 +213,7 @@ deadline = time.time() + 30
 while time.time() < deadline and not os.path.exists(stop):
     temp = os.path.join(spool, "bridge.json.tmp")
     with open(temp, "w") as handle:
-        json.dump({"plugin": "min-nano_structureDev", "protocol": 1, "beat": int(time.time())}, handle)
+        json.dump({"plugin": "min-nano_structure", "protocol": 1, "beat": int(time.time())}, handle)
     os.replace(temp, os.path.join(spool, "bridge.json"))
     time.sleep(0.2)
 '''
@@ -307,7 +307,7 @@ deadline = time.time() + 30
 while time.time() < deadline and not os.path.exists(stop):
     temp = os.path.join(spool, "bridge.json.tmp")
     with open(temp, "w") as handle:
-        json.dump({"plugin": "min-nano_structureDev", "protocol": 1, "beat": int(time.time())}, handle)
+        json.dump({"plugin": "min-nano_structure", "protocol": 1, "beat": int(time.time())}, handle)
     os.replace(temp, os.path.join(spool, "bridge.json"))
     for name in sorted(os.listdir(spool)):
         if not name.endswith(".req.json"):
@@ -719,7 +719,7 @@ def main():
             "**一覧の真実はプラグイン側**（代役が返した 2 つが並ぶ）",
         )
         ping = json.loads(content_text(replies[2]))
-        check_eq(ping["plugin"], "min-nano_structureDev", "vw_ping の結果が素通しで返る")
+        check_eq(ping["plugin"], "min-nano_structure", "vw_ping の結果が素通しで返る")
         check(
             all("timeoutSeconds" not in t for t in replies[1]["result"]["tools"]),
             "プラグインの表の待ち時間は Claude へ見せない",
@@ -812,9 +812,9 @@ def main():
         # --- 場所を自力で探し当てる -------------------------------------
         # **本番はこの経路。** プラグイン側は自分の一時ディレクトリへ置き、こちらは
         # 候補を順に確認して生きた印のある場所を使う（両側で $TMPDIR が食い違いうるため）。
-        # スプールは <一時ディレクトリ>/min-nano_structureDev-mcp でなければならない
+        # スプールは <一時ディレクトリ>/min-nano_structure-mcp でなければならない
         # （VW_MCP_PLUGIN を渡さないので、既定＝開発版の名前で探す）。
-        found = os.path.join(root, "min-nano_structureDev-mcp")
+        found = os.path.join(root, "min-nano_structure-mcp")
         os.rename(spool, found)
         found_fake = FakeVectorworks(found)
         found_fake.start()
@@ -838,7 +838,7 @@ def main():
         status = json.loads(content_text(replies[0]))
         check(status["running"] is False, "綴りが違うスプールは見つけない")
         check(
-            any(c.endswith("min-nano_structureDev-mcp") for c in status["searched"]),
+            any(c.endswith("min-nano_structure-mcp") for c in status["searched"]),
             "探した場所を返す（%r）" % status["searched"],
         )
     finally:

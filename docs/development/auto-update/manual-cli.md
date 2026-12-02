@@ -12,15 +12,15 @@
 ```sh
 # --- macOS (bash) -----------------------------------------------------------
 # 配置だけを行うインストーラ（リリースのアセットにもあるので、単独で落として実行できる）:
-./scripts/vw-install.sh                        # 最新の stable を入れる
-./scripts/vw-install.sh --tag dev-feature-x    # そのプレリリースを入れる
+./scripts/vw-install.sh                        # 最新のリリース（stable）を入れる
+./scripts/vw-install.sh --tag dev-feature-x-12-abc1234  # そのプレリリースを入れる
 ./scripts/vw-install.sh --zip <file>           # 手元の zip から入れる
 # 取り除く（リリースのアセットにもある）:
 ./scripts/vw-uninstall.sh                      # 既定の場所から取り除く
-./scripts/vw-uninstall.sh --name min-nano_structureDev
-# stable チャンネル（main → min-nano_structure）:
+./scripts/vw-uninstall.sh --name min-nano_structureDev  # 以前の開発版（別の名前）を取り除く
+# stable チャンネル（main の最新のリリース）:
 ./scripts/vw-update.sh stable
-# dev チャンネル — どのブランチのビルドを入れるか選ぶ（→ min-nano_structureDev）:
+# dev チャンネル — どのブランチの最新のプレリリースを入れるか選ぶ:
 ./scripts/vw-update.sh dev
 # 引数なし（または Finder でダブルクリック）: 最初にチャンネルを尋ねます。
 ./scripts/vw-update.sh

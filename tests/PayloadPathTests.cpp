@@ -25,7 +25,7 @@ TEST(file_name_is_the_plugin_name_with_the_payload_extension)
 	// （.vlb / .vwlibrary だと Plug-Ins の走査の対象になり、殻と二重に読み込まれる）。
 	CHECK_EQ(FileNameFor("min-nano_structure"), "min-nano_structure.vwpayload");
 	// stable と dev は名前が違う＝同じ Plug-Ins に同居しても取り違えない。
-	CHECK_EQ(FileNameFor("min-nano_structureDev"), "min-nano_structureDev.vwpayload");
+	CHECK_EQ(FileNameFor("min-nano_structure"), "min-nano_structure.vwpayload");
 }
 
 // ---------------------------------------------------------------------------

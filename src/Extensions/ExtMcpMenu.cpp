@@ -43,26 +43,16 @@ namespace HomeskzIfcImport
 	} // namespace
 } // namespace HomeskzIfcImport
 
-// 安定版と開発版は同時に読み込まれうるので、UUID とユニバーサル名は別にする。
+// UUID とユニバーサル名はリリースとプレリリースで同じ（プラグインは 1 つ。src/BuildConfig.h）。
 //
 // NOLINTBEGIN(misc-const-correctness)
-#ifdef VW_DEV_BUILD
-// UUID: 1214425c-4e50-41a6-a308-887bf928fe81  (dev build)
-IMPLEMENT_VWMenuExtension(
-	/*Extension class*/ CExtMenuMcpBridge,
-	/*Event sink*/ CMcpBridgeMenu_EventSink,
-	/*Universal name*/ PLUGIN_MCP_UNIVERSAL_NAME,
-	/*Version*/ 1,
-	/*UUID*/ 0x1214425c, 0x4e50, 0x41a6, 0xa3, 0x08, 0x88, 0x7b, 0xf9, 0x28, 0xfe, 0x81);
-#else
-// UUID: 193186a0-c0be-4501-a1ca-3c42530cf667  (stable build)
+// UUID: 193186a0-c0be-4501-a1ca-3c42530cf667
 IMPLEMENT_VWMenuExtension(
 	/*Extension class*/ CExtMenuMcpBridge,
 	/*Event sink*/ CMcpBridgeMenu_EventSink,
 	/*Universal name*/ PLUGIN_MCP_UNIVERSAL_NAME,
 	/*Version*/ 1,
 	/*UUID*/ 0x193186a0, 0xc0be, 0x4501, 0xa1, 0xca, 0x3c, 0x42, 0x53, 0x0c, 0xf6, 0x67);
-#endif
 // NOLINTEND(misc-const-correctness)
 
 // ---------------------------------------------------------------------------

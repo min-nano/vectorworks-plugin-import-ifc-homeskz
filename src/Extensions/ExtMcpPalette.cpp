@@ -440,24 +440,15 @@ void CMcpPaletteJS::OnFunctionCall(const TXString& /*objName*/, const TXString& 
 }
 
 // ---------------------------------------------------------------------------
-// パレットそのもの。安定版と開発版は同時に読み込まれうるので UUID とユニバーサル名は別。
+// パレットそのもの。登録はプレリリースのビルド（VW_DEV_BUILD）だけ（ModuleMain.cpp）。
 //
 // NOLINTBEGIN(misc-const-correctness)
-#ifdef VW_DEV_BUILD
-// UUID: 1d0d6a0c-2e00-4e6c-897d-4784be3a6a28  (dev build)
-IMPLEMENT_VWPaletteExtension(
-	/*Extension class*/ CExtMcpPalette,
-	/*Universal name*/ PLUGIN_MCP_PALETTE_UNIVERSAL_NAME,
-	/*Version*/ 1,
-	/*UUID*/ 0x1d0d6a0c, 0x2e00, 0x4e6c, 0x89, 0x7d, 0x47, 0x84, 0xbe, 0x3a, 0x6a, 0x28);
-#else
-// UUID: 3e57e0ef-0fc4-4e06-9372-9813f4725575  (stable build)
+// UUID: 3e57e0ef-0fc4-4e06-9372-9813f4725575
 IMPLEMENT_VWPaletteExtension(
 	/*Extension class*/ CExtMcpPalette,
 	/*Universal name*/ PLUGIN_MCP_PALETTE_UNIVERSAL_NAME,
 	/*Version*/ 1,
 	/*UUID*/ 0x3e57e0ef, 0x0fc4, 0x4e06, 0x93, 0x72, 0x98, 0x13, 0xf4, 0x72, 0x55, 0x75);
-#endif
 // NOLINTEND(misc-const-correctness)
 
 // 中身は .vwr の html/mcp.html（resources/common.vwr から梱包する。CMakeLists.txt）。
@@ -472,11 +463,7 @@ void CExtMcpPalette::DefineSinks()
 
 TXString VCOM_CALLTYPE CExtMcpPalette::GetTitle()
 {
-#ifdef VW_DEV_BUILD
-	return {"MCP ブリッジ (みんなの構造設計支援Dev)"};
-#else
 	return {"MCP ブリッジ (みんなの構造設計支援)"};
-#endif
 }
 
 bool VCOM_CALLTYPE CExtMcpPalette::GetInitialSize(ViewCoord& outCX, ViewCoord& outCY)

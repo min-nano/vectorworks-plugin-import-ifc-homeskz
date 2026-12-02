@@ -8,8 +8,8 @@
 //	    Claude ──MCP(stdio)──▶ scripts/mcp/vw-mcp-server.py
 //	                              │ <id>.req.json を書く／<id>.res.json を待つ
 //	                              ▼
-//	                        スプール（一時ディレクトリの <プラグイン名>-mcp。橋は開発版
-//	                        だけにあるので、ふつうは min-nano_structureDev-mcp）
+//	                        スプール（一時ディレクトリの <プラグイン名>-mcp。
+//	                        min-nano_structure-mcp。橋はプレリリースのビルドだけにある）
 //	                              ▲
 //	                              │ 取得する／応答する（Vectorworks が動いている間ずっと）
 //	                        Vectorworks（draw::serveMcpBridge。パレットの時計が数百 ms ごとに呼ぶ）

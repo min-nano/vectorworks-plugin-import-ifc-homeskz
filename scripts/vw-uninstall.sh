@@ -29,7 +29,7 @@
 #   ./vw-uninstall.sh --plugins-dir <dir> --machine   # (vw-install.sh が使う)
 #
 # Options:
-#   --name <plugin>      min-nano_structure / min-nano_structureDev（既定は置かれている
+#   --name <plugin>      min-nano_structure（以前の開発版は min-nano_structureDev。既定は置かれている
 #                        ものから判定する）
 #   --plugins-dir <dir>  Plug-Ins（またはプラグインのフォルダそのもの）。既定は
 #                        VW_PLUGINS_DIR、無ければ VW2026 のユーザフォルダ
@@ -77,9 +77,9 @@ usage() {
 vw-uninstall.sh — インストール済みの min-nano_structure を取り除く（macOS）
 
   ./vw-uninstall.sh                              既定の場所から取り除く
-  ./vw-uninstall.sh --name min-nano_structureDev   dev 版を取り除く
+  ./vw-uninstall.sh --name min-nano_structureDev   以前の開発版を取り除く
 
-  --name <plugin>      min-nano_structure / min-nano_structureDev（既定は自動判定）
+  --name <plugin>      min-nano_structure（以前の開発版は min-nano_structureDev。既定は自動判定）
   --plugins-dir <dir>  Plug-Ins またはプラグインのフォルダ（既定: VW2026 のユーザフォルダ）
   --machine            機械可読な出力（removed= / ok / error=）
 USAGE

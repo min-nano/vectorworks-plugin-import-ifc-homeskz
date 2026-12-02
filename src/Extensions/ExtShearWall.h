@@ -47,7 +47,7 @@
 //
 //	【登録名はこのプラグイン固有にする】同種の PIO を提供する別のプラグインと同じ名前で
 //	登録すると、両方を入れた環境で衝突する。ユニバーサル名は "HomeskzShearWall"
-//	（開発版は "HomeskzShearWallDev"。下記 kShearWallUniversalName）。
+//	（下記 kShearWallUniversalName）。
 //
 
 #pragma once
@@ -63,15 +63,10 @@ namespace HomeskzIfcImport
 	// PIO のユニバーサル名。**解析側が命令に載せる名前ではなく、描画側が
 	// CreateCustomObject へ渡す名前**なので、draw/ShearWall と共有する。
 	//
-	// **安定版と開発版で名前を分ける。** 両方は同時に読み込まれうる（src/BuildConfig.h）。
-	// 同じ名前だと片方の登録しか有効にならず、安定版の取り込みが配置した PIO まで開発版の
-	// 定義（表示名「耐力壁 (Dev)」・開発版の本体の作図）で扱われていた。安定版の名前は
-	// 図面に保存された既存オブジェクトの同一性なので変更せず、開発版の側だけ変更する。
-#ifdef VW_DEV_BUILD
-	constexpr const char* kShearWallUniversalName = "HomeskzShearWallDev";
-#else
-	constexpr const char* kShearWallUniversalName = "HomeskzShearWall";
-#endif
+	// **図面に保存された既存オブジェクトの同一性なので変更しない**（リリースとプレリリースで
+	// 同じ。src/BuildConfig.h）。以前は開発版を別の名前（"HomeskzShearWallDev"）で並べて
+	// 読み込めるようにしていたが、プラグインを 1 つにしてやめた。開発版で配置した PIO は
+	// その名前のまま残る。
 
 	// パラメータのユニバーサル名。**draw/ShearWall が書き込む名前とここが食い違うと setter は
 	// 失敗を返さずに値を無視する**ので、定義はここ 1 か所（柱記号 PIO と同じ作法）。

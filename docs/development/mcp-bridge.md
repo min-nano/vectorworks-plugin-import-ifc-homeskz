@@ -3,8 +3,9 @@
 利用者から見た使い方は[「MCP ブリッジ」](../user-guide/mcp-bridge.md)、経緯は
 [M24](../dev-notes/milestones/m24-mcp-bridge.md) / [M30](../dev-notes/milestones/m30-mcp-resident.md) / [M38](../dev-notes/milestones/m38-local-mcp-verification.md) / [M41](../dev-notes/milestones/m41-bridge-os-timer.md) / [M42](../dev-notes/milestones/m42-bridge-lease.md)。ここは変えるときの決めごとです。
 
-**開発版だけの道具です（M38）。** メニュー「MCP ブリッジを表示…」とパレットは開発版
-（`min-nano_structureDev`）にだけ登録し、安定版はクラスを持つだけで登録しません
+**開発版だけの道具です（M38）。** メニュー「MCP ブリッジを表示…」とパレットは dev ビルド
+（PR のプレリリース。`VW_DEV_BUILD` 付き）にだけ登録し、stable（`main` のリリース）はクラスを持つ
+だけで登録しません。名前はどちらも `min-nano_structure` です
 （`src/ModuleMain.cpp`）。リポジトリ直下の `.mcp.json` が `scripts/mcp/vw-mcp-server.py` を
 登録するので、**このリポジトリでローカルの Claude Code を起動すれば道具が使えます**
 （用意の細部は利用者向けの[「用意する」](../user-guide/mcp-bridge.md#用意する)）。

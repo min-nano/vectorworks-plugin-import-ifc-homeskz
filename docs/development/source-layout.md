@@ -154,9 +154,8 @@ tests/                      無 SDK の単体テスト（詳細は tests/README.
   fixtures/                 ホームズ君 EX 出力の実 IFC・最小の合成 IFC・実機テストの
                             テンプレート（Default.sta）
 resources/
-  min-nano_structure.vwr/…           stable プラグインのメニュー・PIO の文字列
-  min-nano_structureDev.vwr/…        dev プラグインのメニュー・PIO の文字列
-  common.vwr/…                       両方に共通の中身（MCP ブリッジのパレットの
+  min-nano_structure.vwr/…           メニュー・PIO の文字列（stable も dev も同じ）
+  common.vwr/…                       文字列と別に包む中身（MCP ブリッジのパレットの
                                      html/mcp.html。M30。パレットを登録するのは dev
                                      だけ）。包む直前に各 .vwr の写しへ重ねる
                                      （CMakeLists.txt）
@@ -224,9 +223,9 @@ PSScriptAnalyzerSettings.psd1  PowerShell 静的解析（PSScriptAnalyzer）の�
                             Request changes）を出す（scripts/review/ を使う）
 .github/workflows/review-draft.yml  下書きの PR に残った自動レビューの Approve を取り下げる
 .github/claude-plugins-official  自動レビューの code-review プラグインの固定（submodule）
-.github/workflows/cleanup-dev-release.yml  PR のクローズ時に dev プレリリースを片付ける
+.github/workflows/cleanup-dev-release.yml  PR のクローズ時にその PR の dev プレリリースを全て片付ける
 .github/workflows/stable-release-healthcheck.yml
-                            stable リリースの取りこぼしを検知して再ビルドする
+                            main のリリース（latest）の取りこぼしを検知して再ビルドする
 .github/workflows/ci-debug.yml  CI: 手動ディスパッチ専用のデバッグ実行（SDK 依存の
                             ビルド再現）。push / PR では起動しない。SDK そのものの
                             調査は SDK リファレンス側で行う（「CI デバッグ」）

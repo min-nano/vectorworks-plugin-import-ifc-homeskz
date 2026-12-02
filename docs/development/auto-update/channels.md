@@ -1,6 +1,38 @@
 # チャンネルごとの挙動
 
-- **stable（`min-nano_structure` / main）** — より新しい安定版ビルドがないかを確認します。
+## リリースとタグ
+
+**プラグインは 1 つ（`min-nano_structure`）で、stable と dev はリリースのタグで区別します**
+（command-line-interface と同じ方式）。名前・ユニバーサル名・UUID は同じなので、入れれば互いに
+置き換わります。
+
+| | stable | dev |
+| --- | --- | --- |
+| ビルドの元 | `main` への push | 同じリポジトリのブランチの PR |
+| リリース | リリース（GitHub の `latest`） | プレリリース |
+| タグ | `0.0.0-<短い sha>` | `dev-<slug>-<PR 番号>-<短い sha>`（`scripts/dev-tag.sh`） |
+| 中身 | `VW_DEV_BUILD` なし | `VW_DEV_BUILD` 付き（MCP ブリッジ・検算・下の dev の更新の流れ） |
+| 片付け | — | PR を閉じると、その PR のプレリリースを全て削除する（`cleanup-dev-release.yml`） |
+
+- **タグはビルドごとに新しく付け、付け直しません。** 1 つのブランチに push の数だけプレリリースが
+  並ぶので、同梱スクリプトは**ブランチごとに最新の 1 つ**だけを開発版ビルドとして扱います
+  （`scripts/vw-update.sh` の `dev_builds`・`scripts/vw-update.ps1` の `Get-DevBuilds`。ブランチは
+  リリース本文の `branch=` で見分ける）。
+- **stable の確認は `releases/latest` を読みます。** 以前の転がりタグ `stable` と、ブランチごとの
+  転がりタグ `dev-<branch>`（別の名前の開発版 `min-nano_structureDev` を配っていた）は廃止しました。
+  同梱スクリプトは `dev-<slug>-<PR 番号>-<短い sha>` の形のタグだけを開発版ビルドとし、以前のものを
+  拾いません。
+- **以前の方式で入れたプラグインは、この方式の更新を受け取れません。** インストール済みの古い同梱
+  スクリプトが `stable` を名指しで読むためで、利用者は一度だけ新しいリリースを手で入れ直します
+  （[インストール](../../user-guide/install.md)）。以前の開発版 `min-nano_structureDev` は別の
+  プラグインとして残るので、`vw-uninstall` の `--name min-nano_structureDev` で取り除きます。
+
+## チャンネルごとの更新の流れ
+
+どちらの流れになるかは、**入っているビルドの種類**（`VW_DEV_BUILD` の有無）で決まります
+（`src/Updater.cpp` の `CheckForUpdates`）。
+
+- **stable（`main` のリリース）** — より新しいリリース（`latest`）がないかを確認します。
   - 新しいビルドがあれば `AlertQuestion` で「インストールしますか？」と尋ね、選ばれた
     場合だけインストールします。インストール後は、**殻まで変わったときだけ**再起動を
     尋ねます（本体だけの更新なら再起動は要りません。[インストール後](after-install.md)）。
@@ -8,7 +40,7 @@
   - ネットワーク確認は時間制限付き（`vw-update.sh` の `--max-time`）で、オフラインや
     エラーは `Manual` では「更新を確認できませんでした。」、`Silent` では無言です。
 
-- **dev（`min-nano_structureDev` / ブランチ）** — kind で挙動が大きく変わる唯一の流れです。
+- **dev（PR のプレリリース）** — kind で挙動が大きく変わる唯一の流れです。
   - `Manual` … 使用するビルドを**ネイティブのプルダウンダイアログ**
     （`VWFC::VWUI::VWDialog` + `VWPullDownMenuCtrl`、`src/Updater.cpp` の
     `CBuildPickerDialog`）で問い合わせます。1 つのドロップダウンに候補を一覧表示します:

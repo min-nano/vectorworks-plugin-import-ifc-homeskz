@@ -414,7 +414,7 @@ TEST(format_log_header_names_the_build_time_and_file)
 	// 報告に貼られたログから最初に知りたいのは「どのリビジョンを・いつ・どのファイルに
 	// 対して動かしたか」。その 3 つが必ず頭に並ぶ。
 	BuildInfo build;
-	build.plugin = "min-nano_structureDev";
+	build.plugin = "min-nano_structure";
 	build.channel = "dev";
 	build.commit = "1a2b3c4";
 	build.branch = "claude/example";
@@ -424,7 +424,7 @@ TEST(format_log_header_names_the_build_time_and_file)
 											 "2026-08-29 14:03:21", "/tmp/min-nano_structure.log");
 
 	CHECK(text.find("日時: 2026-08-29 14:03:21") != std::string::npos);
-	CHECK(text.find("min-nano_structureDev") != std::string::npos);
+	CHECK(text.find("min-nano_structure") != std::string::npos);
 	CHECK(text.find("dev") != std::string::npos);
 	CHECK(text.find("commit 1a2b3c4") != std::string::npos);
 	CHECK(text.find("branch claude/example") != std::string::npos);

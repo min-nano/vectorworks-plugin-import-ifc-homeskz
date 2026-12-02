@@ -1,15 +1,15 @@
 name: Clean up dev prerelease
 
-# When a pull request is closed (merged or not), remove the matching
-# "dev-<branch>" prerelease (and its tag) that build.yml published for it, so
-# old dev builds don't pile up.
+# When a pull request is closed (merged or not), remove every prerelease (and its
+# tag) that build.yml published for it, so old dev builds don't pile up. A tag is
+# never reused, so a pull request has one prerelease per push, tagged
+# dev-<slug>-<PR number>-<short sha> (scripts/dev-tag.sh). They are matched by the
+# trailing -<PR number>-<short sha>, which also catches the ones published before
+# the branch was renamed (a different slug).
 #
 # WHY THE PULL REQUEST, NOT THE BRANCH: the prerelease exists because a PR was
 # open — build.yml only publishes it on `pull_request` — so the PR closing is
-# the moment it stops being useful. Keying the cleanup on branch deletion
-# instead left the prerelease alive for every merged PR whose branch was kept
-# (and for every PR closed without merging), and it fired for branches that
-# never had a PR at all.
+# the moment it stops being useful.
 #
 # NOTE: a `pull_request` workflow runs from the copy of this file on the PR's
 # merge ref (head merged into base), so this only takes effect once it is on
@@ -20,33 +20,46 @@ on:
     types: [closed]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   cleanup:
     # Only same-repo PRs ever published a prerelease (a fork PR's GITHUB_TOKEN
-    # is read-only, so build.yml's release job skips them). Excluding forks here
-    # also keeps a fork from choosing a branch name that maps onto someone
-    # else's dev tag and deleting that release by closing its PR.
+    # is read-only, so build.yml's release job skips them).
     if: github.event.pull_request.head.repo.full_name == github.repository
+    # ci.yml と同じグループに入れ、その PR の走っているビルドを止めてから消す（消した後に
+    # 公開されない）。式は ci.yml のものと同じにする（片方だけ変えると同じグループに入らない）。
+    # PR では PR 番号になる。
+    concurrency:
+      group: ci-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
     steps:
-      - name: Delete the pull request's dev prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-          # Pass the branch through the environment rather than interpolating
-          # ${{ }} into the script: the name comes from the PR and must not be
-          # able to become shell syntax.
-          BRANCH: ${{ github.event.pull_request.head.ref }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+      - name: Delete the pull request's dev prereleases
         run: |
-          set -euo pipefail
-          # Same slug rule as the "Publish dev prerelease" step in build.yml.
-          slug="$(printf '%s' "$BRANCH" | tr '/:@ ' '----' | tr -c 'A-Za-z0-9._-' '-')"
-          tag="dev-${slug}"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Deleting release + tag: $tag (PR #${PR_NUMBER}, branch: $BRANCH)"
-            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
-          else
-            echo "No dev release for PR #${PR_NUMBER} (expected tag '$tag'); nothing to clean up."
-          fi
+          set -eu
+          api="repos/$GH_REPO"
+          # 形は scripts/dev-tag.sh が作るもの（slug が空なら dev-<PR 番号>-<短い sha>）。
+          # $ENV は jq の式なので、シェルに展開させない。
+          export PATTERN="^dev-(.*-)?$PR_NUMBER-[0-9a-f]{7}\$"
+          # リリースを消してもタグは残るので、タグは次で消す。
+          # shellcheck disable=SC2016
+          gh api --paginate "$api/releases?per_page=100" \
+            --jq '.[] | select(.tag_name | test($ENV.PATTERN)) | "\(.id) \(.tag_name)"' |
+            while read -r id tag; do
+              gh api -X DELETE "$api/releases/$id"
+              echo "removed the release $tag"
+            done
+          # shellcheck disable=SC2016
+          gh api --paginate "$api/git/matching-refs/tags/dev-" \
+            --jq '.[] | .ref | ltrimstr("refs/tags/") | select(test($ENV.PATTERN))' |
+            while read -r tag; do
+              gh api -X DELETE "$api/git/refs/tags/$tag"
+              echo "removed the tag $tag"
+            done

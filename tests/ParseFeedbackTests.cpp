@@ -51,7 +51,7 @@ namespace
 	FeedbackRound sampleRound()
 	{
 		FeedbackRound round;
-		round.build.plugin = "min-nano_structureDev";
+		round.build.plugin = "min-nano_structure";
 		round.build.channel = "dev";
 		round.build.commit = "a1b2c3d";
 		round.build.branch = "claude/feedback";
@@ -77,7 +77,7 @@ TEST(test_report_starts_with_the_build)
 {
 	const std::string body = formatTestRoundReport(sampleRound(), sampleDocument(), sampleCounts());
 	// 見出しで「どのビルド」かを示す。**前の周と比べない**（M43）ので周の番号も差分も無い。
-	CHECK(body.starts_with("## 実機テスト — `min-nano_structureDev` a1b2c3d"));
+	CHECK(body.starts_with("## 実機テスト — `min-nano_structure` a1b2c3d"));
 	CHECK(!contains(body, "前の周"));
 	CHECK(contains(body, "claude/feedback"));
 	CHECK(contains(body, "**結果: 成功**"));

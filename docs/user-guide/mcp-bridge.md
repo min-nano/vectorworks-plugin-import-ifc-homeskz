@@ -2,8 +2,8 @@
 
 （利用者向けのページの一覧は [`README.md`](../../README.md#使い方とドキュメント)）
 
-> **開発版（みんなの構造設計支援Dev）だけの機能です。** 安定版にはメニューもパレットも
-> ありません。取り込みだけを使う方は読み飛ばして構いません。
+> **開発版（dev。PR のプレリリース）だけの機能です。** stable（`main` のリリース）にはメニューも
+> パレットもありません。取り込みだけを使う方は読み飛ばして構いません。
 
 **Vectorworks が動いている間、同じ PC で動く Claude Code が、開いている図面の中身・取り込みの
 診断ログ・実機テストの報告を自分で読み、頼まれれば新しい開発版ビルドを入れ、Vectorworks を
@@ -26,7 +26,7 @@ Claude Code ──MCP──▶ vw-mcp-server.py ──ファイル──▶ Vect
    `command` を `py` や `python` に読み替えてください）。
 
 **リポジトリを持たない PC から使うとき**は、インストール先のフォルダ
-（`Plug-Ins/min-nano_structureDev/`）に置かれた `vw-mcp-server.py` を登録します。
+（`Plug-Ins/min-nano_structure/`）に置かれた `vw-mcp-server.py` を登録します。
 
 ```bash
 # macOS
@@ -48,7 +48,7 @@ Claude のデスクトップアプリへ登録するときは `claude_desktop_co
     "vectorworks": {
       "type": "stdio",
       "command": "/usr/bin/python3",
-      "args": ["/Users/<ユーザー名>/Library/Application Support/Vectorworks/2026/Plug-Ins/min-nano_structureDev/vw-mcp-server.py"],
+      "args": ["/Users/<ユーザー名>/Library/Application Support/Vectorworks/2026/Plug-Ins/min-nano_structure/vw-mcp-server.py"],
       "env": {}
     }
   }
@@ -67,7 +67,7 @@ Claude のデスクトップアプリへ登録するときは `claude_desktop_co
 1. **Vectorworks（開発版のプラグイン入り）を起動しておくだけで、ブリッジが受け付けを始めます**
    （起動の 10 秒ほど後から）。図面を開く必要も、パレットを表示する必要もありません。
    Vectorworks が背面にあっても受け付けます。Vectorworks が起動していなければ、Claude が起動します。
-   状況を確かめたいときはメニューの **「MCP ブリッジを表示… (Dev)」** でパレットを表示してください
+   状況を確かめたいときはメニューの **「MCP ブリッジを表示…」** でパレットを表示してください
    （「受け付けています」と表示されていれば接続できます）。
 2. **実機テストは Claude が始めます。** Claude は毎周 `vw_run_test` にリポジトリの
    IFC（`tests/fixtures/`）とテンプレート（`tests/fixtures/Default.sta`）を渡し、テンプレート
@@ -128,7 +128,7 @@ Vectorworks より先に起動したためです（道具の一覧は起動し�
   `<Vectorworks のアプリか .exe のパス>` を書いてください。Windows では既に Vectorworks が
   動いていれば 2 つ目は起動しません。
 - **やり取りはこの PC の中だけで完結します。** 一時フォルダの
-  `min-nano_structureDev-mcp` に置いたファイルを介してつないでいるので、ネットワークは
+  `min-nano_structure-mcp` に置いたファイルを介してつないでいるので、ネットワークは
   使いません（ファイアウォールの許可も要りません）。置き場所は自動的に見つけます。
 - **使えるのは、この PC で動いている Claude だけです。** ブラウザの Claude や
   claude.ai/code のリモートセッション（クラウド上のコンテナで動くもの）は、
@@ -141,6 +141,6 @@ Vectorworks より先に起動したためです（道具の一覧は起動し�
   ブリッジが動いていなければ、探した場所の一覧と対処が返ります。
 - **パレットが「受け付けています」なのに「動いていない」と返るとき**は、探した場所を見て
   ください。急ぐときは、ターミナルで `getconf DARWIN_USER_TEMP_DIR` を実行して出た場所を使い、
-  環境変数 `VW_MCP_SPOOL` に `<その場所>min-nano_structureDev-mcp` を渡しても繋がります。
+  環境変数 `VW_MCP_SPOOL` に `<その場所>min-nano_structure-mcp` を渡しても繋がります。
   場所を総当たりで探すことはしません——曖昧に繋がるより、はっきり繋がらないほうが原因を
   追えるためです。

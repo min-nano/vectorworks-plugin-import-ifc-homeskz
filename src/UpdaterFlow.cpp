@@ -31,8 +31,8 @@ namespace HomeskzIfcImport
 	{
 		// 配布物の名前（＝インストール先のフォルダ名・アセット名）と、利用者に表示する名前。
 		// **この 2 つは別物**——前者はファイル名なので ASCII、後者はプラグインの名前。
-		constexpr const char* kStablePluginName = "min-nano_structure";
-		constexpr const char* kDevPluginName = "min-nano_structureDev";
+		// 配布物の名前はリリースとプレリリースで同じ（プラグインは 1 つ。src/BuildConfig.h）。
+		constexpr const char* kPluginName = "min-nano_structure";
 		constexpr const char* kStableDisplayName = "みんなの構造設計支援";
 
 		// Run the bundled installer for one plug-in via the host. Returns true on
@@ -211,7 +211,7 @@ namespace HomeskzIfcImport
 
 		std::string err;
 		std::string installedShellId;
-		if (Install(host, st.url, kStablePluginName, installedShellId, err))
+		if (Install(host, st.url, kPluginName, installedShellId, err))
 			return FinishInstall(host, std::string(kStableDisplayName) + "を更新しました。",
 								 "build: " + st.latest, runningShellId, installedShellId);
 
@@ -307,7 +307,7 @@ namespace HomeskzIfcImport
 		// actually loads it (or hot-reload the payload, if only that changed).
 		std::string err;
 		std::string installedShellId;
-		if (Install(host, pick.url, kDevPluginName, installedShellId, err))
+		if (Install(host, pick.url, kPluginName, installedShellId, err))
 			return FinishInstall(host, "開発版ビルドをインストールしました。",
 								 "branch: " + DevBuildLabel(pick) + "\ncommit: " + pick.commit,
 								 runningShellId, installedShellId);
@@ -371,7 +371,7 @@ namespace HomeskzIfcImport
 
 		std::string err;
 		std::string installedShellId;
-		if (!Install(host, pick.url, kDevPluginName, installedShellId, err))
+		if (!Install(host, pick.url, kPluginName, installedShellId, err))
 		{
 			result.outcome = RemoteUpdateOutcome::Failed;
 			result.message = err;
