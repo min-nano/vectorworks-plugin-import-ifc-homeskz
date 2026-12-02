@@ -22,7 +22,8 @@
 //	  * draw/DrawUtil の PrepareLayer                      … レイヤの取得・作成・アクティブ化
 //	  * VWPolygon2DObj({p0,p1}) + SetClosed(false)         … パスとなる開いた 2D ポリライン
 //	  * VWGroupObj()                                       … 空のプロファイルグループ
-//	  * gSDK->CreateCustomObjectPath(name,path,prof,regen) … パス＋プロファイルから PIO を生成（draw/DrawUtil の CreatePathCustomObject 経由。版による引数の違いをそこで吸収する）
+//	  * gSDK->CreateCustomObjectPath(name,path,prof,regen) … パス＋プロファイルから PIO を生成
+//	    （draw/DrawUtil の CreatePathCustomObject 経由。版による引数の違いをそこで吸収する）
 //	  * gSDK->AddClass(name)->InternalIndex / SetObjectClass … クラス分け
 //	  * VWParametricObj(h).SetParamString(name,value)      … PIO パラメータ（Label / 基点バブル）
 //	  * gSDK->ResetObject(h)                               … パラメータ変更の反映
