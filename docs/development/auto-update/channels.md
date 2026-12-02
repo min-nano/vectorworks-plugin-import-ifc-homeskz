@@ -16,7 +16,7 @@
 
 - **タグはビルドごとに新しく付け、付け直しません。** 1 つのブランチに push の数だけプレリリースが
   並ぶので、同梱スクリプトは**ブランチごとに最新の 1 つ**だけを開発版ビルドとして扱います
-  （`scripts/vw-update.sh` の `dev_builds`・`scripts/vw-update.ps1` の `Get-DevBuilds`。ブランチは
+  （`scripts/vw-update.sh` の `dev_builds`・`scripts/vw-update.ps1` の `Get-DevBuildList`。ブランチは
   リリース本文の `branch=` で見分ける）。
 - **stable の確認は `releases/latest` を読みます。** 以前の転がりタグ `stable` と、ブランチごとの
   転がりタグ `dev-<branch>`（別の名前の開発版 `min-nano_structureDev` を配っていた）は廃止しました。

@@ -420,13 +420,13 @@ function Get-ReleaseBranch($rel) {
     return ''
 }
 
-# Get-DevBuilds: 開発版ビルド（タグが dev- で始まるプレリリース）を、**ブランチごとに最新の
+# Get-DevBuildList: 開発版ビルド（タグが dev- で始まるプレリリース）を、**ブランチごとに最新の
 # 1 つだけ**、配布 zip のあるものに限って返す（macOS 側の scripts/vw-update.sh の dev_builds と
 # 同じ）。タグはビルドごとに新しく付く（dev-<slug>-<PR 番号>-<短い sha>）ので、1 つのブランチに
 # push の数だけプレリリースが並ぶ。GitHub の一覧は新しいものから返るので、ブランチごとに最初に
 # 現れたものが最新である。ブランチはリリース本文の branch= で見分け、無ければ表示名
 # （"Dev: <branch> (<sha>)"）から取り出す。
-function Get-DevBuilds($rels) {
+function Get-DevBuildList($rels) {
     $seen = @{}
     $builds = @()
     foreach ($rel in $rels) {
@@ -472,7 +472,7 @@ function Invoke-QDev {
     Write-Output ("installed=" + (Get-InstalledCommit 'min-nano_structure'))
     Write-Output ("installed-branch=" + (Get-InstalledBranch 'min-nano_structure'))
 
-    foreach ($b in (Get-DevBuilds $rels)) {
+    foreach ($b in (Get-DevBuildList $rels)) {
         Write-Output ("build`t" + $b.Commit + "`t" + $b.Name + "`t" + $b.Url + "`t" + $b.Branch)
     }
 }
@@ -554,7 +554,7 @@ function Invoke-Dev {
     try { $rels = Invoke-GH 'releases?per_page=100' }
     catch { Write-Host ('エラー: ' + (Get-ApiError 'リリース一覧を取得できませんでした。')) -ForegroundColor Red; return }
 
-    $builds = Get-DevBuilds $rels
+    $builds = Get-DevBuildList $rels
     if ($builds.Count -eq 0) { Write-Host '開発版ビルド (dev-*) がまだありません。対象ブランチを push してビルドを走らせてください。'; return }
 
     Write-Host ("インストール済み: " + (Get-InstalledCommit 'min-nano_structure'))
