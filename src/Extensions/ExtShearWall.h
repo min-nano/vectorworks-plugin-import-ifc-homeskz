@@ -67,6 +67,7 @@ namespace HomeskzIfcImport
 	// 同じ。src/BuildConfig.h）。以前は開発版を別の名前（"HomeskzShearWallDev"）で並べて
 	// 読み込めるようにしていたが、プラグインを 1 つにしてやめた。開発版で配置した PIO は
 	// その名前のまま残る。
+	constexpr const char* kShearWallUniversalName = "HomeskzShearWall";
 
 	// パラメータのユニバーサル名。**draw/ShearWall が書き込む名前とここが食い違うと setter は
 	// 失敗を返さずに値を無視する**ので、定義はここ 1 か所（柱記号 PIO と同じ作法）。
