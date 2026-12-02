@@ -15,7 +15,7 @@ cmake_minimum_required(VERSION 3.20)
 #                expects on Windows.
 #
 # The plug-in identifiers (target, output name, bundle id, menu category) are
-# documented in README.md ("プラグイン識別子"); this project derives them from the
+# documented in docs/development/identifiers.md; this project derives them from the
 # vectorworks-plugin-native-template it was ported from.
 #
 # Requirements:
@@ -122,25 +122,23 @@ endif()
 # same footing as the updater's SDK-free logic. This library is that code, built
 # once as a single target that both the plug-in and the unit tests link against:
 #
-#   * the plug-in (VW_BUILD_PLUGIN) links it and adds the SDK-dependent draw/
-#     phase (src/draw/) on top;
+#   * the payload (.vwpayload, built with VW_BUILD_PLUGIN) links it and adds the
+#     SDK-dependent draw/ phase (src/draw/) on top;
 #   * the tests (VW_BUILD_TESTS) link it to exercise core/parse WITHOUT the SDK,
 #     which is what lets the SDK-free Linux jobs build it with no SDK present.
 #
 # The dependency direction is enforced by construction: these sources include
 # only core/ and parse/ headers (never PluginPrefix.h / the SDK). The draw/ phase
-# is compiled into the plug-in target instead (it needs the SDK), and the two
+# is compiled into the payload target instead (it needs the SDK), and the two
 # phases meet only through core/Document.h.
 if(VW_BUILD_PLUGIN OR VW_BUILD_TESTS)
 	add_library(
 		MinNanoStructureCore STATIC
-		src/core/Bridge.cpp
 		src/core/Document.cpp
 		src/core/DrawTiming.cpp
-		src/core/FeedbackScratch.cpp
-		src/core/FeedbackSession.cpp
 		src/core/Geometry.cpp
 		src/core/ImportOptions.cpp
+		src/core/ImportSettings.cpp
 		src/core/Json.cpp
 		src/core/Layout.cpp
 		src/core/Progress.cpp
@@ -148,7 +146,6 @@ if(VW_BUILD_PLUGIN OR VW_BUILD_TESTS)
 		src/core/Trace.cpp
 		src/parse/BuildDocument.cpp
 		src/parse/Context.cpp
-		src/parse/Feedback.cpp
 		src/parse/Step.cpp
 		src/parse/Loader.cpp
 		src/parse/Summary.cpp
@@ -331,18 +328,10 @@ if(VW_BUILD_PLUGIN)
 		src/Extensions/ExtMenu.cpp
 		src/Extensions/ExtUpdateMenu.h
 		src/Extensions/ExtUpdateMenu.cpp
-		src/Extensions/ExtMcpMenu.h
-		src/Extensions/ExtMcpMenu.cpp
 		src/Extensions/ExtColumnMark.h
 		src/Extensions/ExtColumnMark.cpp
 		src/Extensions/ExtShearWall.h
-		src/Extensions/ExtShearWall.cpp
-		src/Extensions/ExtMcpPalette.h
-		src/Extensions/ExtMcpPalette.cpp)
-	# **パレットの HTML（`resources/common.vwr/html/`）は
-	# ここに入れない。** `.vwr` の文字列（メニュー名）と同じく殻へコンパイルされるものでは
-	# なく、パレットを開くときに読まれる。起動時に読み込まれた `.vwr` が入れ替えに追随するかは実機未確認だが、
-	# 追随しなくても古い見た目のまま動くだけで、入れると HTML を直すたびに再起動を強いる。
+		src/Extensions/ExtShearWall.cpp)
 	# **同梱スクリプト（`scripts/vw-*.sh` / `.ps1`）はここに入れない。** どれも殻へ
 	# コンパイルされるものではなく、**呼ぶたびにパスからディスクを読む**（更新は
 	# `src/Updater.cpp` がその場でプロセスを起こす）。置き換えれば次の呼び出しから新しいほうが走るので、
@@ -384,20 +373,14 @@ if(VW_BUILD_PLUGIN)
 	#
 	# ここは SDK 非依存ライブラリ（MinNanoStructureCore）を**リンクしない**。殻は core/ も parse/
 	# も呼ばないので、リンクしてしまうと「殻に入ってよいもの」の境界が曖昧になる。
-	#
-	# MCP ブリッジのパレットの登録と、それが頼まれる更新・再起動（M38）も殻に入る——
-	# 入れ替えは殻でしか起きず（本体は自分をアンロードできない）、パレットの登録は
-	# Vectorworks に番地を保持されるため（Extensions/ExtMcpPalette.h）。
 	set(VW_SHELL_SOURCES
 		src/ModuleMain.cpp
 		src/PayloadHost.cpp
 		src/PayloadSession.cpp
 		src/Extensions/ExtMenu.cpp
 		src/Extensions/ExtUpdateMenu.cpp
-		src/Extensions/ExtMcpMenu.cpp
 		src/Extensions/ExtColumnMark.cpp
 		src/Extensions/ExtShearWall.cpp
-		src/Extensions/ExtMcpPalette.cpp
 		src/Updater.cpp
 		src/UpdaterFlow.cpp)
 
@@ -409,9 +392,7 @@ if(VW_BUILD_PLUGIN)
 		src/payload/PayloadMain.cpp
 		src/draw/ImportCommand.cpp
 		src/draw/ImportRun.cpp
-		src/draw/Feedback.cpp
 		src/draw/HostServices.cpp
-		src/draw/McpBridge.cpp
 		src/draw/ColumnMarkPio.cpp
 		src/draw/ShearWallPio.cpp
 		src/draw/DrawUtil.cpp
@@ -653,11 +634,6 @@ if(VW_BUILD_PLUGIN)
 		# mode, writes a no-compression zip. On macOS it goes inside the bundle at
 		# Contents/Resources; on Windows it sits next to the .vlb module.
 		set(vwr_src "${CMAKE_CURRENT_SOURCE_DIR}/resources/${output_name}.vwr")
-		# **安定版と開発版に共通の中身は `resources/common.vwr` に 1 つだけ置き**、包む前に
-		# 作業用のコピーへ重ねる（MCP ブリッジのパレットの HTML。Extensions/ExtMcpPalette.h）。
-		# 同じ HTML を 2 つの `.vwr` へ重複して書くと、片方だけ直す誤りが必ず起きる。
-		set(vwr_common "${CMAKE_CURRENT_SOURCE_DIR}/resources/common.vwr")
-		set(vwr_stage "${CMAKE_CURRENT_BINARY_DIR}/vwr-stage/${output_name}.vwr")
 		if(EXISTS "${VW_BUILDVWR}")
 			if(APPLE)
 				add_custom_command(
@@ -665,11 +641,8 @@ if(VW_BUILD_PLUGIN)
 					POST_BUILD
 					COMMAND "${CMAKE_COMMAND}" -E make_directory
 							"$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Resources"
-					COMMAND "${CMAKE_COMMAND}" -E remove_directory "${vwr_stage}"
-					COMMAND "${CMAKE_COMMAND}" -E copy_directory "${vwr_src}" "${vwr_stage}"
-					COMMAND "${CMAKE_COMMAND}" -E copy_directory "${vwr_common}" "${vwr_stage}"
 					COMMAND
-						"${CMAKE_COMMAND}" -E env "VWR_INPUT=${vwr_stage}"
+						"${CMAKE_COMMAND}" -E env "VWR_INPUT=${vwr_src}"
 						"VWR_OUTPUT=$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Resources/${output_name}.vwr"
 						"VWR_MODE=Release" "${VW_BUILDVWR}"
 					VERBATIM
@@ -678,11 +651,8 @@ if(VW_BUILD_PLUGIN)
 				add_custom_command(
 					TARGET ${target}
 					POST_BUILD
-					COMMAND "${CMAKE_COMMAND}" -E remove_directory "${vwr_stage}"
-					COMMAND "${CMAKE_COMMAND}" -E copy_directory "${vwr_src}" "${vwr_stage}"
-					COMMAND "${CMAKE_COMMAND}" -E copy_directory "${vwr_common}" "${vwr_stage}"
 					COMMAND
-						"${CMAKE_COMMAND}" -E env "VWR_INPUT=${vwr_stage}"
+						"${CMAKE_COMMAND}" -E env "VWR_INPUT=${vwr_src}"
 						"VWR_OUTPUT=$<TARGET_FILE_DIR:${target}>/${output_name}.vwr"
 						"VWR_MODE=Release" "VWR_7ZCMD=${VW_BUILDVWR_7Z}" "${VW_BUILDVWR}"
 					VERBATIM
@@ -694,7 +664,7 @@ if(VW_BUILD_PLUGIN)
 		# See src/Updater.cpp. macOS reads Contents/Resources/<name>.sh from inside
 		# the bundle; Windows reads <name>.ps1 from next to the .vlb.
 		#
-		#   vw-update    自動アップデート（殻が入口から走らせる。MCP の vw_update も同じ）
+		#   vw-update    自動アップデート（殻が入口から走らせる）
 		#   vw-token     トークンの在り処。**vw-update が source する**ので、片方だけ配ると
 		#                認証が無効になる（認証なしのまま続くが、1 時間 60 回の制限に達する。
 		#                scripts/vw-token.sh の冒頭。M27）

@@ -2,19 +2,19 @@
 //	draw/ImportRun.h
 //
 //	**取り込み 1 周ぶんの部品**（ファイル選択・ビルドの素性・解析＋描画＋集計）。
-//	**本番の取り込みコマンドと実機テストのコマンドが、ここだけを共有する。** その上に
-//	2 つの入口が並ぶ:
+//	**取り込みの入口どうしが、ここだけを共有する。** いまの入口は本番の取り込みコマンド
+//	1 つで、今後 CLI の `import_ifc`（docs/dev-notes/design/cli-provider.md）が並ぶ:
 //
 //	    draw/ImportCommand … 本番。ファイル選択 → 設定 → runImportRound → 結果ダイアログ
-//	    draw/Feedback      … 実機テスト。頼まれた条件 → runImportRound → 報告を記録する
+//	    （CLI の import_ifc） … 渡された条件 → runImportRound → 結果を値で返す
 //
-//	**どちらも同じ runImportRound を通る**ので、テストで実行されるのは本番と同じコードである。
-//	実機テストのことを知っているのは draw/Feedback だけで、本番の経路には実機テストの
-//	分岐が 1 つも無い。
+//	**どの入口も同じ runImportRound を通る**ので、入口ごとの都合は入口の側に閉じ、本番の
+//	経路にほかの入口の分岐を入れない（M25〜M44 は MCP の実機テストがもう 1 つの入口だった。
+//	M45 で廃止）。
 //
 //	【注意: 表示するダイアログ】`runImportRound` は**進捗ダイアログだけ**を出す（数百回の
 //	SDK 呼び出しで固まって見えないため。draw/ProgressDialog.h）。ファイル選択
-//	（`chooseIfcFile`）と設定・結果のダイアログは呼び出し側が持つ——**テストの周は 1 枚も
+//	（`chooseIfcFile`）と設定・結果のダイアログは呼び出し側が持つ——**ダイアログを 1 枚も
 //	出さずに実行できる**ことが、この分け方の要件である。
 //
 //	【なぜ分けたか】M23〜M24 では往復（実機フィードバック）の都合が本番の取り込み
@@ -34,9 +34,9 @@
 
 namespace HomeskzIfcImport::draw
 {
-	// 取り込み 1 周ぶんの結果。**完了ダイアログの本文だけでは足りない**——実機
-	// テスト（draw/Feedback）は命令セットと描画結果そのものを参照して内訳と差分を
-	// 組み立てるので、それらをここで返す。
+	// 取り込み 1 周ぶんの結果。**完了ダイアログの本文だけでは足りない**——ダイアログを
+	// 出さない入口は命令セットと描画結果そのものを参照して内訳を組み立てるので、それらを
+	// ここで返す。
 	struct ImportRound
 	{
 		std::string body;			  // 完了ダイアログの短い本文
@@ -53,13 +53,12 @@ namespace HomeskzIfcImport::draw
 	// 何も描画せずに終える）。
 	bool chooseIfcFile(std::string& outPath);
 
-	// **取り込みの診断ログの在り処**（本番の取り込みと実機テストで同じ 1 つ）。
-	// HOMESKZ_IFC_TRACE があればそれ、無ければ一時ディレクトリの既定の名前。MCP の
-	// `vw_log` が本体を入れ替えたあとも同じファイルを読めるよう、**決め方はここ 1 か所**
-	// （draw/McpBridge.cpp）。
+	// **取り込みの診断ログの在り処**（どの入口でも同じ 1 つ）。
+	// HOMESKZ_IFC_TRACE があればそれ、無ければ一時ディレクトリの既定の名前。**決め方は
+	// ここ 1 か所**。
 	std::string importLogPath();
 
-	// 実行中のビルドの素性（診断ログの見出しと、実機テストの報告の見出しに使う）。
+	// 実行中のビルドの素性（診断ログの見出しに使う）。
 	// **ここで組み立てるのは、BuildConfig.h のマクロを参照できるのが SDK 側だけ**だから
 	// ——parse/Summary は受け取った文字列を並べるだけで、ビルド種別を知らない。
 	parse::BuildInfo currentBuildInfo();
@@ -69,8 +68,8 @@ namespace HomeskzIfcImport::draw
 	// ——**SDK コールバックの外へ例外を漏らさない**（CLAUDE.md「エラーハンドリング」）。
 	//
 	// prologue は**取り込みの前に何をしたか**を診断ログの見出しの次へ 1 行だけ書き添える
-	// もの（空なら何も書かない）。実機テストの周が「図面をどう用意したか」を残すための
-	// 引数で、本番のコマンドは空を渡す（draw/Feedback.cpp の openRoundDocument）。
+	// もの（空なら何も書かない）。ダイアログを出さない入口が「図面をどう用意したか」を残す
+	// ための引数で、本番のコマンドは空を渡す。
 	ImportRound runImportRound(const std::string& ifcPath, const core::ImportOptions& options,
 							   bool settingsShown, const std::string& settingsNote,
 							   const std::string& prologue);

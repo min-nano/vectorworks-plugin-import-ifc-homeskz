@@ -71,7 +71,8 @@
 //       mcp_serve は殻が済ませた頼みごとの結末（shellReport）を受け取るようになった
 //   8 … メニュー「実機テストを実行…」を削除した（M43）。run_test を削除し、実機テストは
 //       MCP の `vw_run_test`（mcp_serve の中）だけになった
-#define VW_PAYLOAD_ABI_VERSION 8u
+//   9 … MCP ブリッジと実機テストを廃止した（M45）。mcp_serve を削除した
+#define VW_PAYLOAD_ABI_VERSION 9u
 
 // 本体側の export 指定。Windows は明示しないと DLL の外から見えない。
 #if defined(_WIN32)
@@ -139,7 +140,6 @@ extern "C"
 #define VW_PAYLOAD_SYM_INIT "vw_payload_init"
 #define VW_PAYLOAD_SYM_INFO "vw_payload_info"
 #define VW_PAYLOAD_SYM_IMPORT "vw_payload_run_import"
-#define VW_PAYLOAD_SYM_MCP_SERVE "vw_payload_mcp_serve"
 #define VW_PAYLOAD_SYM_RECALC "vw_payload_recalculate"
 #define VW_PAYLOAD_SYM_SHUTDOWN "vw_payload_shutdown"
 
@@ -152,17 +152,6 @@ extern "C"
 	// （src/draw/ImportCommand.h）。
 	using VwPayloadRunImportFn = int (*)();
 
-	// **MCP ブリッジの受け付け 1 回**（M30。src/draw/McpBridge.h）。置かれている要求を
-	// 処理して**すぐ戻る**——殻のパレット（src/Extensions/ExtMcpPalette.h）の時計が数百 ms
-	// ごとに呼ぶ。out にはパレットに表示する状態の JSON が入る（寿命は他の文字列と同じ
-	// ——**次に本体を呼ぶまで**。殻はその場で複製する）。
-	//
-	// **殻にしかできない要求**（更新・再起動。M38）は、本体が要求を受け取って表示状態の
-	// `action`（id・種類・引数）に載せて返す。本体は自分をアンロードできないので、入れ替えは
-	// 本体から戻ったあとの殻でしか実行できない（src/PayloadSession.h）。殻はそれを実行したら、
-	// 結末の JSON（`{"id":…,"ok":…,"result":…,"error":…}`）を次の呼び出しの shellReport に渡し、
-	// **そのとき載っている本体**（入れ替えたなら新しいほう）が応答を書く。無ければ nullptr。
-	using VwPayloadMcpServeFn = int (*)(const char* shellReport, const char** out);
 	using VwPayloadRecalculateFn = int (*)(unsigned int, void*, int*);
 	using VwPayloadShutdownFn = void (*)();
 

@@ -9,8 +9,7 @@
   `Findings/`**（下記「SDK ドキュメント」）。
 - 全変更に共通する規約（アーキテクチャ・依存の向き・コード規約・テスト方針・PR とマージの
   規則）は [`CLAUDE.md`](../CLAUDE.md)。ここには、そこから分離した**領域ごとの細則**
-  （置き場所の一覧・MCP ブリッジ・実機テスト・自動アップデート・CI の待ち方と
-  デバッグ）も置いています。
+  （置き場所の一覧・自動アップデート・CI の待ち方とデバッグ）も置いています。
 
 ソースのコメントや PR にある `docs/DEVELOPMENT.md「<節の名前>」` は、下の一覧の同じ名前の
 ページで参照できます。
@@ -51,20 +50,6 @@
 | [コーディング規則の強制（Lint）](development/lint/README.md) | `lint.yml` のジョブ・採用しているルール・ローカルでの実行（`scripts/lint.sh`） |
 | [SDK 依存コードの静的解析](development/lint/clang-tidy-sdk.md) | `tidy-mac` / `tidy-windows`・速くする工夫・リリースのゲート・clang の版 |
 | [clang-tidy の結果キャッシュ（`-c`）](development/lint/clang-tidy-cache.md) | 鍵に入るもの・安全側への倒し方・壊れ方の見分け方 |
-
-## MCP ブリッジと実機テスト
-
-| ページ | 中身 |
-| --- | --- |
-| [MCP ブリッジ](development/mcp-bridge.md) | ツールの一覧と、変えるときの決めごと |
-| [実機テスト](development/live-test/README.md) | 概要と境界（どこに何があるか） |
-| [ローカルセッションの準備（GitHub・iOS・許可）](development/live-test/local-session-setup.md) | ローカルとクラウドの分担・`gh` の認証・Remote Control・`.claude/settings.json` |
-| [ローカルセッションでの回し方](development/live-test/running.md) | 1 周の流れ（push → `ci-wait` → `vw_update` → `vw_run_test`） |
-| [報告の読み方（Claude 向け）](development/live-test/reading-reports.md) | 「図面の状態:」から読む・人に頼んでよいこと |
-| [図面の用意（M39）](development/live-test/drawing-preparation.md) | テンプレートから開いた新しい図面へ描く |
-| [周をまたいで持ち越すもの（`core/FeedbackSession`）](development/live-test/session-state.md) | 自分で保存した図面の記録と置き場所（条件は持ち越さない。M43） |
-| [一時ファイルと片付け（`core/FeedbackScratch`）](development/live-test/scratch-files.md) | ブランチごとの置き場と、削除してよい条件 |
-| [設計の決めごと（実機テストを変えるときに守ること）](development/live-test/design-rules.md) | 入口と分担・尋ねる／伝える・図面を閉じる安全弁 |
 
 ## 自動アップデート
 

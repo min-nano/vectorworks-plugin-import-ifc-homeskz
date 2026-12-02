@@ -134,9 +134,8 @@ void CImportIfcMenu_EventSink::DoInterface()
 	// もう新しいコードが動く**（src/PayloadSession.h）。確保したあとでは、本体のコードが
 	// スタックに載っているためアンロードできず、反映は次回になる。
 	//
-	// **ここに実機テストは無い**（M25）。実機テストは MCP の `vw_run_test` だけが起こす
-	// （src/draw/Feedback.h）——本番の入口を開発の都合で分岐させない、というのがこの分け方の
-	// 要点である。
+	// **ここに開発の都合の分岐は無い**（M25）——本番の入口を開発の都合で分岐させない、
+	// というのが入口の分け方の要点である。
 	//
 	// 例外はここで止める——更新は取り込みに付随する処理でしかなく、失敗しても取り込みは
 	// 続けなければならない。
@@ -154,8 +153,9 @@ void CImportIfcMenu_EventSink::DoInterface()
 	}
 	// NOLINTEND(bugprone-empty-catch)
 
-	// インストールできなかった・殻まで変わった、のどちらかで取り込みへ進まない。更新の側が
-	// 理由を表示し終えている（src/UpdaterFlow.cpp）。
+	// インストールできなかったときだけ取り込みへ進まない（殻まで変わって再起動を後にした
+	// ときは進む。src/UpdaterHost.h の戻り値）。更新の側が理由を表示し終えている
+	// （src/UpdaterFlow.cpp）。
 	if (!proceed)
 		return;
 
