@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 このファイルは Claude Code（claude.ai/code）がこのリポジトリで作業するとき、および自動レビュー
-（`pr-review.yml`）が差分を見るときの**共通の規約**です。**この指示は既定の挙動より優先されます。**
+（`review.yml`）が差分を見るときの**共通の規約**です。**この指示は既定の挙動より優先されます。**
 
 領域ごとの細則は別のドキュメントにあります。**その領域に触れる変更のときだけ**、下記
 「領域ごとの規約」の表が指す節を読んでください。
@@ -54,7 +54,7 @@
 | 自動アップデート（`src/Updater*`・`scripts/vw-update.*` / `vw-install.*` / `vw-uninstall.*` / `vw-token.*`） | `docs/development/auto-update/`（`README.md` から） |
 | MCP ブリッジ（`core/Bridge`・`draw/McpBridge`・`ExtMcpPalette`・`scripts/mcp/`・`.mcp.json`） | `docs/development/mcp-bridge.md` |
 | CI を待つ・`ci-debug` を使う | `docs/development/ci/ci-wait.md`・`ci-debug.md` |
-| 自動レビュー（`pr-review.yml`） | `docs/development/ci/pr-review.md` |
+| 自動レビュー（`ci.yml` が呼ぶ `review.yml`・`review-draft.yml`・`scripts/review/`） | `docs/development/ci/pr-review.md` |
 | 実機での確認のしかた | `docs/dev-notes/live-verification.md`（実機確認の作法） |
 | ドキュメントを追加する・並べ替える | 上の「ドキュメントの分担」と、`docs/DEV-NOTES.md` の「書き足すとき」 |
 
@@ -383,12 +383,12 @@ VectorWorks ──読み込む──▶ 殻 <name>.vwlibrary / .vlb   … 起動
    `update_pull_request`（`draft: false`）で昇格させると、それがレビューの入口になる。指摘に
    対応し、承認が出たらマージへ進む。**昇格後に実機確認をやり直すなら、下書きへ戻してから
    直す**。
-   * **インラインの指摘には、返信して push し、push したらすぐスレッドを解決する。** 未解決の
-     スレッドが 0 になり CI が緑になると、レビューが自動で出し直される（push だけでは
-     走らない）。
-   * **自動で走らないとき**（本文だけ直した・レビュー本文の指摘に答えた・行に紐づかない
-     説明をした・門が CI とスレッドの解決を 30 分待って諦めた）は、PR に **`@claude review`
-     で始まるコメント**を投稿して起こす。
+   * **自動レビューは CI（`ci.yml` の `result`）が緑になった後に走り、判定（Approve / Request
+     changes）を必ず出す。** レビュー準備完了の PR に push すると、前回の判定からの差分だけが
+     再レビューされ、前回の指摘が直っていなければ再掲される（push ごとに使用量がかかるので、
+     細かな修正はまとめて push する）。
+   * **指摘を退ける（意図した挙動である）なら、理由を返信してスレッドを解決するか、コメントを
+     非表示にする。** 退けた指摘は次の再レビューで再掲されない。
 4. **実描画が変わる変更（`draw/` を含む PR）は、ユーザーが実機で「確認できた」と言うまで
    マージしない。** CI green もレビューの承認も、実機テストの件数が揃ったことも実機確認の代わりには
    ならない（命令の数が合っていても描画結果が破綻していることは普通にある）。確認前にマージすると、
@@ -443,6 +443,8 @@ run は PR の CI ではないので、どちらもスクリプトで待つ）�
 
 - **`sleep` で待たない。待機ループをその場で手書きしない。** どちらも「CI は終わっているのに
   気付かない」事故を実際に起こしている。
+- **`ci-wait` は自動レビュー（`review / …`）を待たず、`result` までで終わる**（レビューの結果は
+  購読か `gh pr view --comments` で読む）。
 - 最終行 `ci-wait: done (conclusion=… exit=…)` を読む。**`success` でも並んだチェック名を確かめる**
   （`debug` しか無ければ本来の CI は走っていない）。`timed-out-waiting` / `api-error` は CI の
   失敗ではない。

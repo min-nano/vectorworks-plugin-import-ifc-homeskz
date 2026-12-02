@@ -1,10 +1,15 @@
 name: Stable release health check
 
-# Safety net for the "stable" release. build.yml publishes it on every push to
-# main, retrying through transient GitHub API outages. If every retry still
-# fails, the stable release silently falls behind main. This scheduled job
-# compares the published stable release to the tip of main and, when they have
-# drifted apart, re-dispatches build.yml on main to rebuild and republish.
+# Safety net for the "stable" release. ci.yml (its build.yml call) publishes it on
+# every push to main, retrying through transient GitHub API outages. If every
+# retry still fails, the stable release silently falls behind main. This
+# scheduled workflow compares the published stable release to the tip of main
+# and, when they have drifted apart, calls build.yml (workflow_call) on main to
+# rebuild and republish. Lint and test are not rerun: the commit already passed
+# them in ci.yml.
+#
+# build.yml sees this workflow's event (schedule / workflow_dispatch), so its
+# release job lists both events next to push for the stable release on main.
 #
 # NOTE: scheduled workflows only run from the copy of this file on the default
 # branch, so this becomes active once merged to main.
@@ -14,18 +19,22 @@ on:
     - cron: "0 */6 * * *"
   workflow_dispatch:
 
-# Read the repo + release; dispatch build.yml.
+# check reads the repo, the release and the Actions runs. The rebuild job asks
+# for the write access build.yml's release job needs on itself.
 permissions:
   contents: read
-  actions: write
+  actions: read
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      stale: ${{ steps.compare.outputs.stale }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Compare stable release to main and republish if stale
+      - name: Compare stable release to main
+        id: compare
         run: |
           set -euo pipefail
 
@@ -38,21 +47,41 @@ jobs:
 
           if [ "$stable_sha" = "$main_sha" ]; then
             echo "Stable release is up to date."
+            echo "stale=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          echo "::warning::Stable release is stale (stable=${stable_sha:-none}, main=${main_sha}); re-dispatching build on main to republish."
-
-          # Don't pile on if a build for main is already running (e.g. the normal
-          # post-push build is still in flight) — it will publish on its own.
+          # Don't pile on if a CI run for main is already running (e.g. the normal
+          # post-push build is still in flight) — it will publish on its own. The
+          # rebuild below would only queue behind it (same concurrency group) and
+          # then build the same commit again. Count every not-yet-finished status: a
+          # run held back by the concurrency group is "pending" / "waiting", and a
+          # newer pending entry in the group (this rebuild) would cancel it.
           active="$(gh run list --repo "$GITHUB_REPOSITORY" \
-            --workflow build.yml --branch main \
-            --json status -q '[.[] | select(.status=="in_progress" or .status=="queued")] | length' \
+            --workflow ci.yml --branch main \
+            --json status -q '[.[] | select(.status != "completed")] | length' \
             2>/dev/null || echo 0)"
           if [ "${active:-0}" -gt 0 ]; then
-            echo "A build on main is already in progress/queued; skipping dispatch."
+            echo "Stable release is stale, but a CI run on main is already in progress/queued; not rebuilding."
+            echo "stale=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref main
-          echo "Dispatched build.yml on main."
+          echo "::warning::Stable release is stale (stable=${stable_sha:-none}, main=${main_sha}); rebuilding on main to republish."
+          echo "stale=true" >> "$GITHUB_OUTPUT"
+
+  rebuild:
+    needs: check
+    if: needs.check.outputs.stale == 'true'
+    uses: ./.github/workflows/build.yml
+    # build.yml's release job publishes the stable release.
+    permissions:
+      contents: write
+    # ci.yml の main への push の実行と同じグループに入れ、stable の公開を 1 つずつ順に行う（並行すると、
+    # 古い commit のビルドが新しい stable を上書きしうる）。ci.yml のグループの式が main で取る値を
+    # 固定で書くので、ci.yml の式を変えたらここも合わせる。グループはワークフローではなくこのジョブに
+    # 付ける。同じグループで待機中の実行は後から来た実行に取り消されるため、比較のジョブまで並べると、
+    # 待機中の main の CI を押し出しうる。このジョブも、上の確認で main の CI が走っていないときに限る。
+    concurrency:
+      group: ci-refs/heads/main
+      cancel-in-progress: false

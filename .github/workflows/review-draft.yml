@@ -1,0 +1,78 @@
+name: review-draft
+
+# 自動レビュー（docs/development/ci/pr-review.md）の内、下書きの PR の Approve の取り下げ。下書きに戻された場合と、下書きの
+# PR に push された場合に、以前の判定が Approve であれば、標識の無い Request changes を出して取り下げる
+# （review.yml は下書きではレビューしないため、作業中の PR や確認していない commit に Approve が残る）。
+#
+# ci.yml（review.yml を呼び出す）と別のワークフローとするのは、ci.yml はテスト・ビルドの全てを実行し、
+# 下書きに戻した場合（converted_to_draft）にそれらを実行する理由が無いため、また同じ PR の実行が
+# concurrency で待機・停止されるため、その中では取り下げが遅れる・失われるためである。取り下げは数秒で
+# 終了する。
+on:
+  pull_request:
+    types: [synchronize, converted_to_draft]
+
+permissions:
+  contents: read
+
+# 近い時刻のイベント（下書きに戻した直後の push など）で、同じ Approve を重ねて取り下げないよう、同じ PR の
+# 実行を 1 つずつ実行する（いずれも数秒で終了する）。
+concurrency:
+  group: review-draft-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  withdraw:
+    if: >-
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # スクリプトのみを使用する。マージ用のコミットは、実行までの間のベースブランチの変更で
+          # 作成し直される・失われることがあるため、head を取り出す。
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Find the current verdict
+        id: now
+        run: scripts/review/status.sh
+      - name: Withdraw the previous approval
+        id: post
+        env:
+          MODE: draft
+          STATE: ${{ steps.now.outputs.state }}
+          LATEST_STATE: ${{ steps.now.outputs.latest_state }}
+        run: scripts/review/verdict.sh
+      - name: Request changes when the approval could not be checked
+        # status.sh・verdict.sh が GitHub の API の失敗などで停止した場合は、以前の Approve が残りうるため、
+        # 標識の無い Request changes を出す（review.yml の verdict ジョブと同様）。
+        if: failure() && steps.post.outputs.decided != 'true'
+        run: |
+          # 下書きでなくなった PR には出さない（閉じられた PR と、review.yml がレビューする PR。状態を
+          # 確認できない場合は出す）。
+          state="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'if .state != "open" then "closed" elif .draft then "draft" else "open" end' || true)"
+          if [ "$state" = closed ] || [ "$state" = open ]; then
+            echo "::error::could not check the verdict; the pull request is $state"
+            exit 1
+          fi
+          # 最新の判定が Approve でないことが分かれば出さない（review.yml の同じ段と同様。status.sh は判定が
+          # 無い場合に latest=none と出力する。取得に失敗した場合は空となり、出す）。
+          latest="$(scripts/review/status.sh | sed -n 's/.* latest=\([A-Za-z_]*\).*/\1/p' || true)"
+          if [ -n "$latest" ] && [ "$latest" != APPROVED ]; then
+            echo "::error::could not check the verdict; the latest verdict is $latest"
+            exit 1
+          fi
+          scripts/review/submit.sh REQUEST_CHANGES \
+            "誤りにより下書きの PR（${HEAD_SHA}）の判定を確認できなかったため、以前の Approve があれば取り下げます（コードへの指摘ではありません）。" ||
+            echo "::error::could not submit the Request changes either"
+          exit 1

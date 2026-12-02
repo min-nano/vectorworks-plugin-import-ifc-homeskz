@@ -351,10 +351,25 @@ namespace HomeskzIfcImport
 		}
 	} // namespace
 
+	// デストラクタから例外を出さない（出すと std::terminate で Vectorworks ごと終了する）。
+	// unload が呼ぶ後片付け（FreeLibrary の失敗の文言の組み立て・一時ファイルの削除）は、
+	// 文字列の確保や Windows でのパスの変換で例外を投げうる。ここでは片付けを諦めて続ける
+	// （一時ファイルは世代ごとに名前が違うので、残っても次回に影響しない）。
+	//
+	// NOLINTBEGIN(bugprone-empty-catch): 片付けを諦めて続けるのが**この場所では正しい**
+	// 振る舞い（デストラクタからは失敗を伝える先が無い）。例外の握り潰しを禁じる規則を
+	// ここだけ無効にする。
 	Payload::~Payload()
 	{
-		this->unload();
+		try
+		{
+			this->unload();
+		}
+		catch (...)
+		{
+		}
 	}
+	// NOLINTEND(bugprone-empty-catch)
 
 	bool Payload::load(void* callbacks, std::string& error)
 	{

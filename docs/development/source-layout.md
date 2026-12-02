@@ -176,7 +176,7 @@ scripts/
   vw-token.sh / .ps1        **GitHub のトークンの在り処**（探索順・gh の探し場所）。実行は
                             せず、vw-update が source する——読むほうにも必ず付ける
                             （認証なしの GitHub API は IP ごとに 1 時間 60 回。M27）
-  lint.sh                   ローカルで全 lint（clang / cmake / yaml / shell …）
+  lint.sh                   ローカルで全 lint（clang / cmake / yaml / shell / ruff …）
                             を実行する（CI と同じチェック。--fix で自動修正）
   clang-tidy-sdk.sh         SDK 依存の翻訳単位（src/draw/ ほか）に clang-tidy を
                             かける（対象一覧の唯一の定義）。-c で結果キャッシュ
@@ -199,6 +199,13 @@ scripts/
   mcp/vw-mcp-server.py      MCP ブリッジの Claude 側（依存の無い Python。リポジトリ直下の
                             .mcp.json が登録する。配布 zip へも同梱され、インストール先へ
                             一緒に置かれる）
+  review/                   PR の自動レビュー（review.yml / review-draft.yml が使う。
+                            プラグインには含まれない。「自動レビュー」）
+    review.py               Claude Agent SDK で code-review プラグインを実行し、コメントを
+                            ファイルに集める（PR には書き込まない）
+    status.sh / verdict.sh / submit.sh  判定の状況の取得・コメントの投稿と判定・判定の提出
+    plugin.sh               固定した commit から code-review プラグインを取り出す
+    requirements.txt        Agent SDK とその推移的な依存の版の固定
 .clang-format               C/C++ フォーマット規則（タブ・Allman ブレース等）
 .clang-tidy                 C/C++ 静的解析チェックの設定（WarningsAsErrors）
 .cmake-format.yaml          CMake の整形（cmake-format）＋ lint（cmake-lint）設定
@@ -206,13 +213,17 @@ scripts/
 PSScriptAnalyzerSettings.psd1  PowerShell 静的解析（PSScriptAnalyzer）のルール設定
 .editorconfig               エディタ側のインデント／改行／文字コード規則
 .editorconfig-checker.json  上記を CI で強制する editorconfig-checker の設定
+.github/workflows/ci.yml    CI の起点: lint / test / build を呼び出し、結果を result
+                            （必須のチェック）に集約し、PR では review.yml を呼び出す
 .github/workflows/build.yml CI: macOS（Apple Silicon）と Windows でビルドし、
                             リリース（main=stable / PR=dev）を公開する
 .github/workflows/test.yml  CI: 無 SDK の単体テスト（ASan+UBSan）とカバレッジ
 .github/workflows/lint.yml  CI: ソース／非ソースを問わずコーディング規則を強制
 .github/workflows/codeql.yml            CI: CodeQL による静的解析（週次＋PR）
-.github/workflows/pr-review.yml CI: PR を Claude にレビューさせる（設計規約に
-                            照らした指摘とインラインコメント。書式は lint.yml が見る）
+.github/workflows/review.yml CI: PR を Claude にレビューさせ、判定（Approve /
+                            Request changes）を出す（scripts/review/ を使う）
+.github/workflows/review-draft.yml  下書きの PR に残った自動レビューの Approve を取り下げる
+.github/claude-plugins-official  自動レビューの code-review プラグインの固定（submodule）
 .github/workflows/cleanup-dev-release.yml  PR のクローズ時に dev プレリリースを片付ける
 .github/workflows/stable-release-healthcheck.yml
                             stable リリースの取りこぼしを検知して再ビルドする
