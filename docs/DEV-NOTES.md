@@ -33,6 +33,7 @@ API・SDK 側の打ち切った調査）は、SDK リファレンスリポジト
 | [用紙の割り付けの決め事（M18）](dev-notes/design/page-layout.md) | 縮尺の階梯・伏図の位置・凡例の幅・軸組図の上下 2 段 |
 | [診断・完了報告の方針（M15/M19）](dev-notes/design/diagnostics.md) | 進捗の重み・完了ダイアログ・ログ・検算は開発ビルドだけ |
 | [取り込み設定の決め事（M20）](dev-notes/design/import-options.md) | 設定ダイアログ・役割の表・既定・候補の絞り方 |
+| [CLI（vw2026）へ機能を公開する](dev-notes/design/cli-provider.md) | 提供者 `structure`・ルーチン `VwCli_structure`・殻と本体の割り振り・最初のツール（未実装） |
 
 ## 入力データ・調査・確認
 
