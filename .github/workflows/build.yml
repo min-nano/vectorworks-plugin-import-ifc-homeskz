@@ -776,6 +776,16 @@ jobs:
       PR_NUMBER: ${{ github.event.pull_request.number }}
 
     steps:
+      # Only the tag generator needs the repository (scripts/dev-tag.sh). Check it out
+      # BEFORE downloading the artifacts: actions/checkout cleans the workspace, which
+      # would delete dist/.
+      - name: Check out the tag generator
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/dev-tag.sh
+          sparse-checkout-cone-mode: false
+
       # Pull both build jobs' zips into a single dist/ folder. The macOS job
       # uploaded the ".vwlibrary.zip" bundle plus vw-install.sh / vw-uninstall.sh;
       # the Windows job the ".vlb.zip" module plus the .ps1 pair. After both
@@ -796,14 +806,6 @@ jobs:
 
       - name: List downloaded assets
         run: ls -l dist
-
-      # Only the tag generator needs the repository (scripts/dev-tag.sh).
-      - name: Check out the tag generator
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: scripts/dev-tag.sh
-          sparse-checkout-cone-mode: false
 
       - name: Publish release (main)
         # Runs on a push to main, and when stable-release-healthcheck.yml (scheduled
