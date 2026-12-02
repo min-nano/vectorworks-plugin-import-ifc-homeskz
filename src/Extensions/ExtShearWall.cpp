@@ -194,7 +194,7 @@ namespace HomeskzIfcImport
 									static_cast<unsigned char>(kCustomObjectPrefNever));
 
 		// 印刷・書き出しの直前にリセットする。図面として外へ出る瞬間に必ず実物（柱の位置）と
-		// 一致させるための最後の手段（柱記号 PIO と同じ。docs/DEV-NOTES.md M12「追随の契機」）。
+		// 一致させるための最後の手段（柱記号 PIO と同じ。docs/DEV-NOTES.md M12）。
 		gSDK->SetObjectProperty(objectID, kObjXPropResetBeforeExport, true);
 
 		// **レイヤの縮尺が変わったら再描画する。** いまの記号は図面 mm（縮尺に依らない）

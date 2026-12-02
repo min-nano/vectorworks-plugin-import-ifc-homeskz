@@ -421,9 +421,9 @@ namespace
 		// （スプラッシュ表示中）に実行されていた頃は、SDK に終了を要求すると bRestart の
 		// 有無にかかわらず「サポートファイルの読み込みに失敗しました」で異常終了したため、
 		// 終了要求も再起動も分離したヘルパープロセスへ任せていた
-		// （docs/DEVELOPMENT.md）。確認がメニューコマンドと取り込みコマンドへ移り、
-		// **Vectorworks が完全に動いている最中にしか呼ばれなくなった**ので、その回避策は
-		// 要らなくなった（Updater.h）。
+		// （docs/development/auto-update/restart.md）。確認がメニューコマンドと取り込み
+		// コマンドへ移り、**Vectorworks が完全に動いている最中にしか呼ばれなくなった**ので、
+		// その回避策は要らなくなった（Updater.h）。
 		bool Restart() override
 		{
 			if (gSDK == nullptr)
@@ -476,26 +476,5 @@ namespace HomeskzIfcImport
 #else
 		return RunStableUpdateCheckWith(host, kind, VW_SHELL_ID);
 #endif
-	}
-
-	RemoteUpdateResult RemoteDevUpdate(const std::string& wantedBranch)
-	{
-#ifdef VW_DEV_BUILD
-		CVectorworksUpdaterHost host;
-		return RemoteDevUpdateWith(host, VW_BUILD_BRANCH, VW_BUILD_VERSION, VW_SHELL_ID,
-								   wantedBranch);
-#else
-		(void)wantedBranch;
-		RemoteUpdateResult result;
-		result.outcome = RemoteUpdateOutcome::CheckFailed;
-		result.message = "安定版は MCP から入れ替えません。";
-		return result;
-#endif
-	}
-
-	bool RequestRestart()
-	{
-		CVectorworksUpdaterHost host;
-		return host.Restart();
 	}
 } // namespace HomeskzIfcImport

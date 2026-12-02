@@ -80,11 +80,4 @@ namespace HomeskzIfcImport
 	// （実行中はアンロードしない）。アンロードできたら true。自動アップデートが「入れ替えた
 	// ので次から新しいほうを使う」と確定させるために使う。
 	bool ReleaseLoadedPayload();
-
-	// **いま本体のコードがスタックに載っているか**（入れ子の深さが 0 でないか）。
-	// 取り込みの進捗ダイアログは DoYield で Vectorworks へ制御を返すので、その間にも
-	// パレットの時計は届く。そこで本体へ入り直すと**描画途中の図面を読む**ことになるので、
-	// 時計で本体を呼ぶ側（MCP ブリッジのパレット。Extensions/ExtMcpPalette.cpp）はこれを
-	// 確認し、載っている間は呼び出しを見送る。
-	bool PayloadInUse();
 } // namespace HomeskzIfcImport

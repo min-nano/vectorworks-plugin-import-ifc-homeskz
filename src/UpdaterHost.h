@@ -11,6 +11,7 @@
 //	  * show an informational dialog,
 //	  * ask a yes/no question,
 //	  * show the build picker and return the chosen index,
+//	  * unload the loaded payload (so a freshly installed one is reloaded),
 //	  * restart Vectorworks (so a freshly installed build is loaded).
 //	Those are gathered behind IUpdaterHost. The flows (UpdaterFlow.cpp)
 //	depend ONLY on this interface, so they compile and run on any toolchain.
@@ -111,53 +112,4 @@ namespace HomeskzIfcImport
 	bool RunDevUpdateCheckWith(IUpdaterHost& host, UpdateCheckKind kind,
 							   const std::string& shellBranch, const std::string& shellCommit,
 							   const std::string& runningShellId);
-
-	// -----------------------------------------------------------------------
-	// **MCP から要求された、確認も通知もしない開発版の入れ替え**（M38。道具 `vw_update`）。
-	// 「インストールしますか？」も「インストールしました」も表示せず、**結末を値で返す**
-	// ——ローカルの Claude Code がそれを読んで、再起動が要るか・取り込みへ進めるかを決める
-	// （src/Extensions/ExtMcpPalette.cpp）。Claude は自分で push したビルドをインストール
-	// したくて要求しているので、確認は要らない。モーダルのダイアログを出すと、誰も見ていない
-	// Vectorworks が止まる。
-	//
-	// wantedBranch が空なら**いまインストールされているビルドのブランチ**の新しいビルドを
-	// 選ぶ。ブランチを指定すればそのブランチの最新をインストールする（別の PR へ切り替える
-	// とき）。どちらも、いまインストールされているのと同じ sha は選ばない（UpdaterParse.h の
-	// DevSwitchCandidates）。
-	//
-	// **「新しいビルドが無い」と「そのブランチのビルドが無い」は区別する**（NoNewBuild /
-	// NoSuchBranch）。開発版は PR のブランチからしかビルドされない（main は安定版）ので、
-	// main やタイプミスしたブランチを名指しされたときに「新しいビルドは無い」と返すと、
-	// 待てばビルドされるかのように読めてしまう。
-	//
-	// **基準はディスク上にインストールされているビルド**（`q-dev` の `installed=` /
-	// `installed-branch=`）。分からないときだけ shellBranch / shellCommit を使う
-	// （src/UpdaterParse.h の ResolveCurrentDevBuild）。殻にコンパイルされた値は本体だけを
-	// 入れ替えたあと古いままなので（殻は起動時にしか再読み込みされない）、sha を取り違えれば
-	// 同じビルドを再インストールし、**ブランチを取り違えれば切り替えたはずのブランチへ戻して
-	// しまう**。
-	//
-	// **インストールの経路はこのファイルの Install ただ 1 つ**で、手で実行した確認と同じ経路を
-	// 通る（CLAUDE.md「更新と配置の要点」）。
-	enum class RemoteUpdateOutcome
-	{
-		NoNewBuild, // そのブランチに、いまインストールされているのと別のビルドは無い
-		NoSuchBranch, // そのブランチの開発版ビルドが 1 つも無い（名指しの誤り。message に理由）
-		Installed, // インストールして本体をアンロードした（次の呼び出しから新しい本体が動く）
-		NeedsRestart, // インストールしたが殻まで変わった（再起動するまで反映されない）
-		Failed, // インストールできなかった・アンロードできなかった（message に理由）
-		CheckFailed, // 確認そのものができなかった（オフライン等）
-	};
-	struct RemoteUpdateResult
-	{
-		RemoteUpdateOutcome outcome = RemoteUpdateOutcome::NoNewBuild;
-		std::string branch; // 探したブランチ
-		std::string previous; // インストール前にインストールされていたビルドの sha
-		std::string commit; // Installed / NeedsRestart のとき、インストールしたビルドの sha
-		std::string message; // 利用者に表示する 1 行（Installed / NoNewBuild では空）
-	};
-	RemoteUpdateResult RemoteDevUpdateWith(IUpdaterHost& host, const std::string& shellBranch,
-										   const std::string& shellCommit,
-										   const std::string& runningShellId,
-										   const std::string& wantedBranch);
 } // namespace HomeskzIfcImport

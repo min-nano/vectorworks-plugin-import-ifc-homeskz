@@ -2,9 +2,8 @@
 //	payload/PayloadMain.cpp
 //
 //	**本体（ペイロード）の入口。** ここが持っているのは「殻から呼ばれたものを、中の実装へ
-//	取り次ぐ」処理だけ。実処理は draw::runImportCommand（本番の取り込み）・
-//	draw::serveMcpBridge（MCP ブリッジ。実機テストの draw::runTestRound もこの中から
-//	呼ばれる）と draw::recalculate*（PIO のリセット）にある。
+//	取り次ぐ」処理だけ。実処理は draw::runImportCommand（本番の取り込み）と
+//	draw::recalculate*（PIO のリセット）にある。
 //	メニュー・PIO の登録と自動アップデートは殻の側（そちらはめったに変わらない＝再起動も
 //	めったに要らない）。
 //
@@ -30,10 +29,8 @@
 #include "PayloadAbi.h"
 #include "PayloadHostHolder.h"
 #include "draw/ColumnMarkPio.h"
-#include "draw/Feedback.h"
 #include "draw/HostServices.h"
 #include "draw/ImportCommand.h"
-#include "draw/McpBridge.h"
 #include "draw/ShearWallPio.h"
 
 #include <exception>
@@ -48,10 +45,6 @@ namespace
 	// 戻った時点で無効なポインタを持つことになる（理由と異常終了の仕方は PayloadHostHolder.h）。
 	payload::HostHolder gHost;
 	bool gPayloadReady = false;
-
-	// **殻へ返す文字列の置き場所。** 返した const char* は「次に本体を呼ぶまで」有効である
-	// 約束（src/PayloadAbi.h）なので、静的に 1 つ持って毎回書き換える。
-	std::string gMcpViewText;
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -157,31 +150,8 @@ VW_PAYLOAD_EXPORT int vw_payload_run_import()
 			return kVwPayloadErrNotInit;
 		// 取り込みは自分の中で例外を捕捉し、ユーザーへはダイアログで表示する
 		// （draw/ImportRun.cpp）。ここは**境界の最後の防御**として、そこで漏れたものを
-		// 捕捉するだけ。**実機テストのことは何も知らない**——実機テストは MCP の
-		// `vw_run_test`（vw_payload_mcp_serve の中）だけが起こす（M25 / M43）。
+		// 捕捉するだけ。
 		draw::runImportCommand();
-		return kVwPayloadOk;
-	}
-	catch (...)
-	{
-		return kVwPayloadErrException;
-	}
-}
-
-VW_PAYLOAD_EXPORT int vw_payload_mcp_serve(const char* shellReport, const char** out)
-{
-	try
-	{
-		if (out == nullptr)
-			return kVwPayloadErrAbi;
-		*out = nullptr;
-		if (!gPayloadReady || gSDK == nil)
-			return kVwPayloadErrNotInit;
-		// 1 回ぶん処理して**すぐ戻る**（draw/McpBridge.h）。中で例外を捕捉して表示状態に載せる。
-		// 殻が実行した要求の結末は、ここで複製してから渡す（寿命は殻の呼び出しの間だけ）。
-		gMcpViewText =
-			draw::serveMcpBridge(shellReport != nullptr ? std::string(shellReport) : std::string());
-		*out = gMcpViewText.c_str();
 		return kVwPayloadOk;
 	}
 	catch (...)

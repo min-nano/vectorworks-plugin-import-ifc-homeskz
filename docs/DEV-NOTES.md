@@ -17,7 +17,7 @@ API・SDK 側の打ち切った調査）は、SDK リファレンスリポジト
   [`CLAUDE.md`](../CLAUDE.md)。
 
 **ソースコードのコメントにある `docs/DEV-NOTES.md M<数字>`** は、機能を積み上げていった
-当時のマイルストーン番号です。[実装の経緯（M0〜M44）](dev-notes/milestones/README.md)に
+当時のマイルストーン番号です。[実装の経緯（M0〜M45）](dev-notes/milestones/README.md)に
 対応表があり、ページのあるものは下の「実装の経緯」から番号で引けます。番号は**振り直さない**
 （既存のコメント・PR 本文が参照しているため）。`docs/DEV-NOTES.md「<節の名前>」` も、
 下の一覧の同じ名前のページ（小見出しはそのページの中）で参照できます。
@@ -41,13 +41,13 @@ API・SDK 側の打ち切った調査）は、SDK リファレンスリポジト
 | [IFC / STEP 側の癖](dev-notes/ifc-quirks.md) | ホームズ君の出力仕様（公式の説明）／読んでみて分かった癖 |
 | [打ち切った調査（もう一度やらないこと）](dev-notes/abandoned-investigations.md) | 本プラグインの方針・実装として打ち切ったもの |
 | [Vectorworks SDK の実測知見（SDK リファレンスへ移動）](dev-notes/sdk-findings-moved.md) | 旧トピックと `Findings/` の移動先の対応 |
-| [実機確認の作法](dev-notes/live-verification.md) | 診断行と OIP の読み合わせ・API の無い設定の特定の仕方・往復の回し方 |
+| [実機確認の作法](dev-notes/live-verification.md) | 診断行と OIP の読み合わせ・API の無い設定の特定の仕方・1 周の回し方 |
 | [描画の高速化（測って初めて場所が分かった）](dev-notes/draw-performance.md) | 予想と実測・何が重いか・`doRegen=false`・打ち切った候補 |
 | [残っている宿題](dev-notes/open-issues.md) | 未対応・未確認のもの |
 
-## 実装の経緯（M0〜M44）
+## 実装の経緯（M0〜M45）
 
-[対応表（M0〜M44 の要約）](dev-notes/milestones/README.md)と、ページのあるマイルストーン
+[対応表（M0〜M45 の要約）](dev-notes/milestones/README.md)と、ページのあるマイルストーン
 （番号順）。いくつかは長いのでフォルダに分けてあり、`README.md` から読み始めます。
 
 | # | ページ |
@@ -83,6 +83,7 @@ API・SDK 側の打ち切った調査）は、SDK リファレンスリポジト
 | M42 | [複数のセッションからの MCP の呼び出しを占有で排他する（M42）](dev-notes/milestones/m42-bridge-lease.md) |
 | M43 | [実機テストの条件を記憶しない（M43）](dev-notes/milestones/m43-no-remembered-conditions.md) |
 | M44 | [レイヤ名をレベルの符号で揃える（M44）](dev-notes/milestones/m44-level-label-layer-names.md) |
+| M45 | [MCP ブリッジと実機テストを廃止する（M45）](dev-notes/milestones/m45-retire-mcp-bridge.md) |
 
 表に無い番号（M10 を除く M0〜M16・M18・M20）は[対応表](dev-notes/milestones/README.md)の
 要約だけで、決め事として残したもの（M15 / M19 の診断・M18 の用紙の割り付け・M20 の
