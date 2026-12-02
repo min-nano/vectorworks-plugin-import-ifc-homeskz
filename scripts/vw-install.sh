@@ -44,7 +44,7 @@
 #
 # Usage:
 #   ./vw-install.sh                          # 最新のリリース（stable）を入れる
-#   ./vw-install.sh --tag dev-feature-x      # そのプレリリースを入れる
+#   ./vw-install.sh --tag dev-feature-x-12-abc1234  # そのプレリリースを入れる
 #   ./vw-install.sh --zip <file>             # 手元の zip から入れる
 #   ./vw-install.sh --from <dir> --machine   # 展開済みから入れる（vw-update.sh 用）
 #
@@ -119,7 +119,7 @@ usage() {
 vw-install.sh — min-nano_structure を Vectorworks 2026 の Plug-Ins へ入れる（macOS）
 
   ./vw-install.sh                       最新のリリース（stable）を入れる
-  ./vw-install.sh --tag dev-feature-x   そのプレリリースを入れる
+  ./vw-install.sh --tag dev-feature-x-12-abc1234   そのプレリリースを入れる
   ./vw-install.sh --zip <file>          手元の zip から入れる
 
   --name <plugin>      min-nano_structure（以前の開発版は min-nano_structureDev。既定は自動判定）

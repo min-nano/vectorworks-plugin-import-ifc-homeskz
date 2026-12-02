@@ -32,7 +32,7 @@
 
     Usage:
       powershell -ExecutionPolicy Bypass -File vw-install.ps1                     # stable
-      powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Tag dev-feature-x
+      powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Tag dev-feature-x-12-abc1234
       powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Zip <file>
       powershell -ExecutionPolicy Bypass -File vw-install.ps1 -From <dir> -Machine
 

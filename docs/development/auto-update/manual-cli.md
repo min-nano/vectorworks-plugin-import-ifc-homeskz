@@ -34,7 +34,7 @@
 # --- Windows (PowerShell) ---------------------------------------------------
 # 配置だけを行うインストーラ（リリースのアセットにもある）:
 powershell -ExecutionPolicy Bypass -File scripts\vw-install.ps1
-powershell -ExecutionPolicy Bypass -File scripts\vw-install.ps1 -Tag dev-feature-x
+powershell -ExecutionPolicy Bypass -File scripts\vw-install.ps1 -Tag dev-feature-x-12-abc1234
 powershell -ExecutionPolicy Bypass -File scripts\vw-uninstall.ps1
 powershell -ExecutionPolicy Bypass -File scripts\vw-update.ps1 stable
 powershell -ExecutionPolicy Bypass -File scripts\vw-update.ps1 dev
