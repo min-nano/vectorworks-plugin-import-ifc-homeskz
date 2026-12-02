@@ -1,6 +1,6 @@
 <#
     vw-install.ps1 — install ONE build of the min-nano_structure Vectorworks plug-in
-    into a Vectorworks 2026 Plug-Ins folder (Windows).
+    into a Vectorworks Plug-Ins folder (Windows; 2026 by default, 2025 with -Vw 2025).
 
     This is the Windows counterpart of scripts/vw-install.sh; see that file's
     header for the full rationale. In short:
@@ -33,13 +33,18 @@
     Usage:
       powershell -ExecutionPolicy Bypass -File vw-install.ps1                     # stable
       powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Tag dev-feature-x
+      powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Vw 2025           # VW 2025 向けの stable
       powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Zip <file>
       powershell -ExecutionPolicy Bypass -File vw-install.ps1 -From <dir> -Machine
 
     Options:
       -Name <plugin>      min-nano_structure / min-nano_structureDev（既定は自動判定）
       -PluginsDir <dir>   Plug-Ins（またはプラグインのフォルダそのもの）。既定は
-                          VW_PLUGINS_DIR、無ければ VW2026 のユーザフォルダ
+                          VW_PLUGINS_DIR、無ければ -Vw の版のユーザフォルダ
+      -Vw <version>       対象の Vectorworks の版（2026 / 2025。既定は VW_TARGET_VERSION、
+                          無ければ 2026）。リリースからどの版向けのアセットを取るかと、
+                          -PluginsDir の既定を決める（-Zip / -Url / -From では
+                          インストール先の既定だけに効く）
       -From <dir>         展開済みのディレクトリから入れる（ダウンロードしない）
       -Zip <file>         手元の zip から入れる
       -Url <url>          この zip をダウンロードして入れる
@@ -58,8 +63,9 @@
     public, no authentication.
 
     Overridable via environment:
-      VW_REPO         owner/repo             (default below)
-      VW_PLUGINS_DIR  Vectorworks Plug-Ins   (default: user folder for VW 2026)
+      VW_REPO            owner/repo             (default below)
+      VW_TARGET_VERSION  Vectorworks の版        (default: 2026。-Vw が優先する)
+      VW_PLUGINS_DIR     Vectorworks Plug-Ins   (default: user folder for that version)
 #>
 
 #requires -version 5
@@ -78,8 +84,12 @@ $VW_API = "https://api.github.com/repos/$VW_REPO"
 # 取り違えを検出するのと、アーカイブからプラグイン名を読み取るのに使う。
 $VW_SHELL_EXT = '.vlb'
 # 配布 zip のアセット名の末尾。**プラグイン名が変わっても機能する**ようにアセット名そのもの
-# ではなく末尾で照合する。
+# ではなく末尾で照合する。版の印を持たない版（$VW_UNTAGGED_VERSION）のアセットの末尾である。
 $VW_ZIP_SUFFIX = '.vlb.zip'
+# **アセットの名前に版の印を持たない版。** それ以外の版のアセットは `<name>.vlb-vw<版>.zip`
+# ——末尾が $VW_ZIP_SUFFIX にならない形——で並ぶ（理由は scripts/vw-update.ps1 の
+# Get-VersionedZipSuffix。選び方の規則も同じ）。
+$VW_UNTAGGED_VERSION = '2026'
 # 置かないもの（インストーラ自身。プラグインの一部ではない）。**アンインストーラは
 # 置く**——次のアップデートがこれを使う（Uninstall-PreviousRelease）。
 $VW_NOT_INSTALLED = @('vw-install.ps1', 'vw-install.sh', '__MACOSX')
@@ -89,7 +99,14 @@ $VW_UNINSTALLER = 'vw-uninstall.ps1'
 $script:LastError = ''
 $script:Machine = $false
 $script:ExitCode = 0
-$script:PluginsDir = if ($env:VW_PLUGINS_DIR) { $env:VW_PLUGINS_DIR } else { Join-Path $env:APPDATA 'Nemetschek\Vectorworks\2026\Plug-Ins' }
+# 対象の版（-Vw。既定は VW_TARGET_VERSION、無ければ版の印を持たない版）。環境変数は 4 桁の
+# 数字のときだけ使う——アップデータから呼ばれるとき（-From）はプラグインが渡した値を
+# 受け継ぐので、読めない値で配置まで失敗させない。-Vw で渡された値は Test-TargetVersion が
+# 検証する。
+$script:TargetVersion = if ($env:VW_TARGET_VERSION -match '^20[0-9]{2}$') { $env:VW_TARGET_VERSION } else { $VW_UNTAGGED_VERSION }
+# インストール先。空なら Test-TargetVersion が $script:TargetVersion のユーザフォルダで埋める
+# （-Vw を読んだあとでなければ既定を決められない）。
+$script:PluginsDir = if ($env:VW_PLUGINS_DIR) { $env:VW_PLUGINS_DIR } else { '' }
 
 # 人が実行したときだけ進捗を出す（machine モードは機械可読な行しか出さない）。
 function Write-Note([string] $message) {
@@ -97,9 +114,10 @@ function Write-Note([string] $message) {
 }
 
 function Show-Usage {
-    Write-Host 'vw-install.ps1 — min-nano_structure を Vectorworks 2026 の Plug-Ins へ入れる'
+    Write-Host 'vw-install.ps1 — min-nano_structure を Vectorworks の Plug-Ins へ入れる'
     Write-Host '  -Name <plugin>     min-nano_structure / min-nano_structureDev（既定は自動判定）'
-    Write-Host '  -PluginsDir <dir>  インストール先（既定: VW2026 のユーザフォルダ）'
+    Write-Host '  -Vw <version>      対象の Vectorworks の版（2026 / 2025。既定: 2026）'
+    Write-Host '  -PluginsDir <dir>  インストール先（既定: -Vw の版のユーザフォルダ）'
     Write-Host '  -From <dir>        展開済みのディレクトリから入れる'
     Write-Host '  -Zip <file>        手元の zip から入れる'
     Write-Host '  -Url <url>         この zip を落として入れる'
@@ -120,19 +138,32 @@ function Invoke-GH([string] $subpath) {
         -UserAgent 'vw-install' -TimeoutSec 20 -Method Get
 }
 
-# リリースの JSON から配布 zip を 1 つ選ぶ。`want` が与えられていればその名前で厳密に、
-# そうでなければ**末尾が $VW_ZIP_SUFFIX のアセット**を選ぶ（アセット名が将来変わっても
-# 追随できる）。戻りは @{ Url; Name } か $null。
+# $script:TargetVersion 向けの配布 zip の末尾を、優先する順に返す。自分の版の印を持つもの、
+# 次に（自分が版の印を持たない版のときだけ）印の無いもの。**ほかの版は印の無いもの
+# （＝2026 用）へ進まない**——進むと、その版向けのアセットが無いリリースで別の版のビルドを
+# 入れてしまう（scripts/vw-update.ps1 の Get-PluginZipUrl と同じ規則）。
+function Get-ZipSuffixList {
+    $list = @("$VW_SHELL_EXT-vw$($script:TargetVersion).zip")
+    if ($script:TargetVersion -eq $VW_UNTAGGED_VERSION) { $list += $VW_ZIP_SUFFIX }
+    return $list
+}
+
+# リリースの JSON から $script:TargetVersion 向けの配布 zip を 1 つ選ぶ。末尾ごとに
+# （Get-ZipSuffixList の順に）、`want` が与えられていればその名前で厳密に、そうでなければ
+# **その末尾のアセット**を選ぶ（アセット名が将来変わっても追随できる）。戻りは
+# @{ Url; Name } か $null。
 function Get-ReleaseZip($release, [string] $want) {
-    foreach ($a in $release.assets) {
-        if ($want) {
-            if ($a.name -eq ($want + $VW_ZIP_SUFFIX)) {
-                return [pscustomobject]@{ Url = $a.browser_download_url; Name = $want }
+    foreach ($sfx in (Get-ZipSuffixList)) {
+        foreach ($a in $release.assets) {
+            if ($want) {
+                if ($a.name -eq ($want + $sfx)) {
+                    return [pscustomobject]@{ Url = $a.browser_download_url; Name = $want }
+                }
             }
-        }
-        elseif ($a.name -and $a.name.EndsWith($VW_ZIP_SUFFIX)) {
-            $n = $a.name.Substring(0, $a.name.Length - $VW_ZIP_SUFFIX.Length)
-            return [pscustomobject]@{ Url = $a.browser_download_url; Name = $n }
+            elseif ($a.name -and $a.name.EndsWith($sfx)) {
+                $n = $a.name.Substring(0, $a.name.Length - $sfx.Length)
+                return [pscustomobject]@{ Url = $a.browser_download_url; Name = $n }
+            }
         }
     }
     return $null
@@ -287,7 +318,10 @@ function Resolve-Source([hashtable] $opt, [string] $tmp) {
             try { $rel = Invoke-GH "releases/tags/$tag" }
             catch { $script:LastError = "リリース '$tag' を取得できませんでした。"; return $null }
             $found = Get-ReleaseZip $rel $name
-            if (-not $found) { $script:LastError = "リリース '$tag' に配布 zip が見つかりません。"; return $null }
+            if (-not $found) {
+                $script:LastError = "リリース '$tag' に Vectorworks $($script:TargetVersion) 向けの配布 zip が見つかりません。"
+                return $null
+            }
             $url = $found.Url
             if (-not $name) { $name = $found.Name }
             Write-Note "リリース '$tag' から $name を取得します。"
@@ -306,6 +340,19 @@ function Resolve-Source([hashtable] $opt, [string] $tmp) {
     return [pscustomobject]@{ Dir = $work; Name = $name }
 }
 
+# 対象の版を確かめ、インストール先の既定を埋める。版はアセット名とパスに埋め込むので、
+# 4 桁の数字以外は通さない。
+function Test-TargetVersion {
+    if ($script:TargetVersion -notmatch '^20[0-9]{2}$') {
+        $script:LastError = "Vectorworks の版が正しくありません: '$($script:TargetVersion)'（例: 2026 / 2025）"
+        return $false
+    }
+    if (-not $script:PluginsDir) {
+        $script:PluginsDir = Join-Path $env:APPDATA "Nemetschek\Vectorworks\$($script:TargetVersion)\Plug-Ins"
+    }
+    return $true
+}
+
 # 引数を読む。**知らないオプションは読み飛ばす**（冒頭のコメント参照）。値らしき次の
 # 引数も一緒に捨てる。
 function Read-Option([string[]] $argv) {
@@ -321,6 +368,7 @@ function Read-Option([string[]] $argv) {
             '^-(?i:machine)$' { $script:Machine = $true; break }
             '^-(?i:name)$' { $opt.Name = $next; $i++; break }
             '^-(?i:pluginsdir)$' { $script:PluginsDir = $next; $i++; break }
+            '^-(?i:vw)$' { $script:TargetVersion = $next; $i++; break }
             '^-(?i:from)$' { $opt.From = $next; $i++; break }
             '^-(?i:zip)$' { $opt.Zip = $next; $i++; break }
             '^-(?i:url)$' { $opt.Url = $next; $i++; break }
@@ -352,7 +400,7 @@ function Invoke-Main([string[]] $argv) {
     $ok = $false
     $name = ''
     try {
-        $src = Resolve-Source $opt $tmp.FullName
+        $src = if (Test-TargetVersion) { Resolve-Source $opt $tmp.FullName } else { $null }
         if ($src) {
             $name = $src.Name
             $ok = Install-Tree -work $src.Dir -name $name

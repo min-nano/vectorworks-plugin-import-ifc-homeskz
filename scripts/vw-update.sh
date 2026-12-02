@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # vw-update.sh — download the latest CI build of the min-nano_structure Vectorworks plug-in
-# and install it into your Vectorworks 2026 Plug-Ins folder.
+# and install it into your Vectorworks Plug-Ins folder (2026, or 2025 with
+# VW_TARGET_VERSION=2025 — see "Overridable via environment" below).
 #
 # Two channels, two separately-named plug-ins that can be installed at once:
 #
@@ -65,19 +66,47 @@
 # vw-token.sh finds one (env / keychain / `gh`), to lift the API rate limit.
 #
 # Overridable via environment:
-#   VW_REPO         owner/repo             (default below)
-#   VW_PLUGINS_DIR  Vectorworks Plug-Ins   (default: user folder for VW 2026)
+#   VW_REPO            owner/repo             (default below)
+#   VW_TARGET_VERSION  Vectorworks の版（2026 / 2025。既定 2026）。どの版向けのアセットを
+#                      選ぶかと、VW_PLUGINS_DIR の既定を決める。プラグインは自分が
+#                      ビルドされた版を必ず渡す（src/Updater.cpp）
+#   VW_PLUGINS_DIR     Vectorworks Plug-Ins   (default: user folder for VW_TARGET_VERSION)
 #
 set -euo pipefail
 
 VW_REPO="${VW_REPO:-min-nano/vectorworks-plugin-import-ifc-homeskz}"
-VW_PLUGINS_DIR="${VW_PLUGINS_DIR:-$HOME/Library/Application Support/Vectorworks/2026/Plug-Ins}"
 VW_API="https://api.github.com/repos/${VW_REPO}"
+
+# **アセットの名前に版の印を持たない版。** リリースの `<name>.vwlibrary.zip` はこの版向けで、
+# 版の印を持たない名前しか知らない**この仕組みより前のアップデータ**（すべて 2026 用）が
+# 取りに来るのもこれ（plugin_zip_url）。
+VW_UNTAGGED_VERSION="2026"
+
+# 対象の Vectorworks の版。プラグイン（殻）が自分にコンパイルされた版（CMake の
+# VW_TARGET_VERSION）を環境変数で渡す。渡されない——手で実行した、またはこの仕組みより
+# 前の殻が新しいこのスクリプトを呼んだ——ときは、版の印を持たない版（従来どおりの動き）。
+# 4 桁の数字でなければ同じく既定へ倒す（アセット名に埋め込むので、任意の文字列は通さない）。
+case "${VW_TARGET_VERSION:-}" in
+	20[0-9][0-9]) ;;
+	*) VW_TARGET_VERSION="$VW_UNTAGGED_VERSION" ;;
+esac
+
+VW_PLUGINS_DIR="${VW_PLUGINS_DIR:-$HOME/Library/Application Support/Vectorworks/${VW_TARGET_VERSION}/Plug-Ins}"
 
 # 配布 zip のアセット名の末尾。アセット名全体を固定せず末尾で選べるようにして
 # あるのは、**将来アセット名（プラグイン名）が変わっても、インストール済みの古いこの
 # スクリプトが「見つかりません」で止まらない**ようにするため（plugin_zip_url）。
+# 版の印を持たない版（VW_UNTAGGED_VERSION）のアセットの末尾である。
 VW_ZIP_SUFFIX=".vwlibrary.zip"
+
+# versioned_zip_suffix: 版の印を持つアセットの末尾（`<name>.vwlibrary-vw2025.zip` の
+# `.vwlibrary-vw2025.zip`）。**末尾が VW_ZIP_SUFFIX にならない形にしてある**のが要点——
+# この仕組みより前のアップデータは「末尾が .vwlibrary.zip のもの」へ選び直すので、
+# `-vw2025.vwlibrary.zip` のような名前にすると、2026 用のアセットが見つからなかったときに
+# 2025 用を拾いうる。
+versioned_zip_suffix() {
+	printf '.vwlibrary-vw%s.zip' "$VW_TARGET_VERSION"
+}
 
 # 配置を委ねる先（ダウンロードした zip の直下にある）。冒頭のコメント参照。
 VW_INSTALLER="vw-install.sh"
@@ -309,16 +338,36 @@ asset_url() { # file, prefix, want
 	find_asset_url "$1" "$2" exact "$3"
 }
 
-# plugin_zip_url: the download URL of the plug-in's distribution zip.
+# plugin_zip_url: the download URL of the plug-in's distribution zip for the
+# Vectorworks version this script serves (VW_TARGET_VERSION).
 #
-# **名前が完全一致しなければ、末尾が "<VW_ZIP_SUFFIX>" のアセットで選び直す。** この
-# スクリプトはインストール済みの（＝古い）ものが走るので、アセット名を固定すると
-# 名前が変わった瞬間にアップデートの経路そのものが途切れる（利用者は手動でダウンロード
-# するしかなくなる）。1 つのリリースが持つ配布 zip はそのチャンネルの 1 つだけなので、末尾での照合で
-# 取り違えは起きない。
+# 1 つのリリースは、版の印を持たない `<name>.vwlibrary.zip`（VW_UNTAGGED_VERSION 向け）と、
+# 版の印を持つ `<name>.vwlibrary-vw<版>.zip`（それ以外の版向け）を並べて持つ。選ぶ順は:
+#
+#   1. 自分の版の印を持つアセット（名前の完全一致 → 末尾 versioned_zip_suffix）。
+#   2. **自分が VW_UNTAGGED_VERSION のときだけ**、版の印を持たないアセット（完全一致 →
+#      末尾 VW_ZIP_SUFFIX）。
+#
+# **ほかの版は 2 へ進まない。** 進むと、その版向けのアセットが無いリリース（この仕組みより
+# 前のもの・ビルドが失敗したもの）で 2026 用を拾い、別の版の Plug-Ins へ入れてしまう。
+# 見つからなければ空を返し、呼び出し側は「この版向けのビルドが無い」と扱う。
+#
+# 末尾での照合を残すのは、**名前が完全一致しなくても選び直す**ため。このスクリプトは
+# インストール済みの（＝古い）ものが走るので、アセット名を固定すると名前（プラグイン名）が
+# 変わった瞬間にアップデートの経路そのものが途切れる（利用者は手動でダウンロードするしか
+# なくなる）。1 つのリリースが持つ配布 zip はチャンネルと版ごとに 1 つだけで、版ごとの末尾が
+# 互いに他方の末尾にならない（versioned_zip_suffix の注記）ので、取り違えは起きない。
 plugin_zip_url() { # file, prefix, plugin-name
-	find_asset_url "$1" "$2" exact "$3${VW_ZIP_SUFFIX}" ||
-		find_asset_url "$1" "$2" suffix "${VW_ZIP_SUFFIX}"
+	local vsfx; vsfx="$(versioned_zip_suffix)"
+	find_asset_url "$1" "$2" exact "$3${vsfx}" ||
+		find_asset_url "$1" "$2" suffix "${vsfx}" ||
+		{
+			[ "$VW_TARGET_VERSION" = "$VW_UNTAGGED_VERSION" ] &&
+				{
+					find_asset_url "$1" "$2" exact "$3${VW_ZIP_SUFFIX}" ||
+						find_asset_url "$1" "$2" suffix "${VW_ZIP_SUFFIX}"
+				}
+		}
 }
 
 download() { # url, out-file
@@ -504,7 +553,7 @@ update_stable() {
 	local url; url="$(plugin_zip_url "$f" "assets" "min-nano_structure" || true)"
 	rm -f "$f"
 	[ -n "$latest_full" ] || die "安定版リリースの情報を取得できませんでした。"
-	[ -n "$url" ] || die "安定版リリースに配布 zip (*.vwlibrary.zip) が見つかりません。"
+	[ -n "$url" ] || die "安定版リリースに Vectorworks ${VW_TARGET_VERSION} 向けの配布 zip が見つかりません。"
 
 	local latest="${latest_full:0:7}"
 	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structure)")"
@@ -564,7 +613,7 @@ update_dev() {
 	[ "$idx" -ge 0 ] || die "選択したビルドを特定できませんでした。"
 
 	local url2="${urls[$idx]}" latest="${commits[$idx]:0:7}"
-	[ -n "$url2" ] || die "選択したビルドに配布 zip (*.vwlibrary.zip) が見つかりません。"
+	[ -n "$url2" ] || die "選択したビルドに Vectorworks ${VW_TARGET_VERSION} 向けの配布 zip が見つかりません。"
 	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structureDev)")"
 
 	local same_note=""
@@ -603,8 +652,14 @@ q_stable() {
 	local latest_full; latest_full="$(jval "$f" target_commitish)"
 	local url; url="$(plugin_zip_url "$f" "assets" "min-nano_structure" || true)"
 	rm -f "$f"
-	if [ -z "$latest_full" ] || [ -z "$url" ]; then
+	if [ -z "$latest_full" ]; then
 		echo "error=stable リリースの情報が不完全です。"; return 0
+	fi
+	# 自分の版向けのアセットが無い（2025 用を載せる前のリリースなど）。別の版のものは
+	# 選ばない（plugin_zip_url）ので、ここで止めて理由を伝える。
+	if [ -z "$url" ]; then
+		echo "error=stable リリースに Vectorworks ${VW_TARGET_VERSION} 向けのビルドがありません。"
+		return 0
 	fi
 	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structure)")"
 	echo "installed=${installed}"
@@ -638,7 +693,8 @@ q_dev() {
 				url="$(plugin_zip_url "$f" "${i}.assets" "min-nano_structureDev" || true)"
 				branch="$(release_branch "$f" "$i")"
 				[ -n "$name" ] || name="$tag"
-				# Only list builds that actually have a downloadable asset.
+				# Only list builds that actually have a downloadable asset（自分の版向けの
+				# アセットが無いビルド——2025 用を載せる前のもの——も並べない）。
 				[ -n "$url" ] && printf 'build\t%s\t%s\t%s\t%s\n' "${commit:0:7}" "$name" \
 					"$url" "$branch"
 				;;

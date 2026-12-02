@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # vw-install.sh — install ONE build of the min-nano_structure Vectorworks plug-in
-# into a Vectorworks 2026 Plug-Ins folder (macOS).
+# into a Vectorworks Plug-Ins folder (macOS; 2026 by default, 2025 with --vw 2025).
 #
 # **このスクリプトは「配置の手順」そのもので、リリースと一緒に配られる。**
 #
@@ -45,6 +45,7 @@
 # Usage:
 #   ./vw-install.sh                          # 最新の stable を入れる
 #   ./vw-install.sh --tag dev-feature-x      # そのプレリリースを入れる
+#   ./vw-install.sh --vw 2025                # Vectorworks 2025 向けの stable を入れる
 #   ./vw-install.sh --zip <file>             # 手元の zip から入れる
 #   ./vw-install.sh --from <dir> --machine   # 展開済みから入れる（vw-update.sh 用）
 #
@@ -52,7 +53,11 @@
 #   --name <plugin>      min-nano_structure / min-nano_structureDev（既定はアーカイブか
 #                        リリースのアセット名から判定する）
 #   --plugins-dir <dir>  Plug-Ins（またはプラグインのフォルダそのもの）。既定は
-#                        VW_PLUGINS_DIR、無ければ VW2026 のユーザフォルダ
+#                        VW_PLUGINS_DIR、無ければ --vw の版のユーザフォルダ
+#   --vw <version>       対象の Vectorworks の版（2026 / 2025。既定は VW_TARGET_VERSION、
+#                        無ければ 2026）。リリースからどの版向けのアセットを取るかと、
+#                        --plugins-dir の既定を決める（--zip / --url / --from では
+#                        インストール先の既定だけに効く）
 #   --from <dir>         展開済みのディレクトリから入れる（ダウンロードしない）
 #   --zip <file>         手元の zip から入れる
 #   --url <url>          この zip をダウンロードして入れる
@@ -70,8 +75,9 @@
 # no authentication.
 #
 # Overridable via environment:
-#   VW_REPO         owner/repo             (default below)
-#   VW_PLUGINS_DIR  Vectorworks Plug-Ins   (default: user folder for VW 2026)
+#   VW_REPO            owner/repo             (default below)
+#   VW_TARGET_VERSION  Vectorworks の版        (default: 2026。--vw が優先する)
+#   VW_PLUGINS_DIR     Vectorworks Plug-Ins   (default: user folder for that version)
 #
 set -euo pipefail
 
@@ -82,8 +88,13 @@ VW_API="https://api.github.com/repos/${VW_REPO}"
 # 使う（macOS のプラグインは常にこのバンドルとして配られる）。
 VW_SHELL_EXT=".vwlibrary"
 # 配布 zip のアセット名の末尾。リリースから取得するときの手掛かりで、**プラグイン名が変わっても
-# 機能する**ようにアセット名そのものではなく末尾で照合する。
+# 機能する**ようにアセット名そのものではなく末尾で照合する。版の印を持たない版
+# （VW_UNTAGGED_VERSION）のアセットの末尾である。
 VW_ZIP_SUFFIX="${VW_SHELL_EXT}.zip"
+# **アセットの名前に版の印を持たない版。** それ以外の版のアセットは
+# `<name>.vwlibrary-vw<版>.zip`——末尾が VW_ZIP_SUFFIX にならない形——で並ぶ（理由は
+# scripts/vw-update.sh の versioned_zip_suffix。選び方の規則も同じ）。
+VW_UNTAGGED_VERSION="2026"
 # インストール先へ一緒に置くアンインストーラ。**これはインストール先へ置く**——次の
 # アップデートで「いま入っている版を、その版自身の知識で取り除く」ために要る
 # （下記 remove_installed、および scripts/vw-uninstall.sh の冒頭）。
@@ -95,7 +106,16 @@ OPT_FROM=""
 OPT_ZIP=""
 OPT_URL=""
 OPT_TAG=""
-PLUGINS_DIR="${VW_PLUGINS_DIR:-$HOME/Library/Application Support/Vectorworks/2026/Plug-Ins}"
+# 対象の版（--vw。既定は VW_TARGET_VERSION、無ければ版の印を持たない版）。環境変数は
+# 4 桁の数字のときだけ使う——アップデータから呼ばれるとき（--from）はプラグインが渡した
+# 値を受け継ぐので、読めない値で配置まで失敗させない。--vw で渡された値は main が検証する。
+case "${VW_TARGET_VERSION:-}" in
+	20[0-9][0-9]) TARGET_VERSION="$VW_TARGET_VERSION" ;;
+	*) TARGET_VERSION="$VW_UNTAGGED_VERSION" ;;
+esac
+# インストール先。空なら main が TARGET_VERSION のユーザフォルダで埋める（--vw を読んだ
+# あとでなければ既定を決められない）。
+PLUGINS_DIR="${VW_PLUGINS_DIR:-}"
 
 # 作業用の一時ディレクトリ（main が作って exit で消す）。
 TMP_ROOT=""
@@ -116,14 +136,16 @@ say() {
 
 usage() {
 	cat <<'USAGE'
-vw-install.sh — min-nano_structure を Vectorworks 2026 の Plug-Ins へ入れる（macOS）
+vw-install.sh — min-nano_structure を Vectorworks の Plug-Ins へ入れる（macOS）
 
   ./vw-install.sh                       最新の stable を入れる
   ./vw-install.sh --tag dev-feature-x   そのプレリリースを入れる
   ./vw-install.sh --zip <file>          手元の zip から入れる
+  ./vw-install.sh --vw 2025             Vectorworks 2025 向けの stable を入れる
 
   --name <plugin>      min-nano_structure / min-nano_structureDev（既定は自動判定）
-  --plugins-dir <dir>  インストール先（既定: VW2026 のユーザフォルダ）
+  --vw <version>       対象の Vectorworks の版（2026 / 2025。既定: 2026）
+  --plugins-dir <dir>  インストール先（既定: --vw の版のユーザフォルダ）
   --from <dir>         展開済みのディレクトリから入れる
   --zip <file>         手元の zip から入れる
   --url <url>          この zip を落として入れる
@@ -155,32 +177,53 @@ jval() { # json-file, keypath -> raw scalar value (empty if missing)
 	plutil -extract "$2" raw -o - "$1" 2>/dev/null || true
 }
 
-# release_zip: リリースの JSON から配布 zip を 1 つ選び、"<url><TAB><plugin-name>" を返す。
-# 照合は 2 段構え——`want` が与えられていればその名前で厳密に、そうでなければ**末尾が
-# "<VW_ZIP_SUFFIX>" のアセット**を選ぶ。後者があるおかげで、アセット名（プラグイン名）が
-# 将来変わってもこのスクリプトはそのまま追随できる。
-release_zip() { # json-file, wanted-name (may be empty) -> "url<TAB>plugin-name"
-	local f="$1" want="$2" j=0 nm url
+# zip_suffixes: TARGET_VERSION 向けの配布 zip の末尾を、優先する順に 1 行ずつ出す。
+# 自分の版の印を持つもの、次に（自分が版の印を持たない版のときだけ）印の無いもの。
+# **ほかの版は印の無いもの（＝2026 用）へ進まない**——進むと、その版向けのアセットが無い
+# リリースで別の版のビルドを入れてしまう（scripts/vw-update.sh の plugin_zip_url と同じ規則）。
+zip_suffixes() {
+	printf '%s\n' "${VW_SHELL_EXT}-vw${TARGET_VERSION}.zip"
+	if [ "$TARGET_VERSION" = "$VW_UNTAGGED_VERSION" ]; then
+		printf '%s\n' "$VW_ZIP_SUFFIX"
+	fi
+}
+
+# release_zip_with: 末尾 1 つについて配布 zip を選び、"<url><TAB><plugin-name>" を返す。
+# `want` が与えられていればその名前で厳密に、そうでなければ**その末尾のアセット**を選ぶ。
+# 後者があるおかげで、アセット名（プラグイン名）が将来変わってもこのスクリプトはそのまま
+# 追随できる。
+release_zip_with() { # json-file, wanted-name (may be empty), suffix
+	local f="$1" want="$2" sfx="$3" j=0 nm url
 	while [ "$j" -lt 30 ]; do
 		nm="$(jval "$f" "assets.${j}.name")"
 		[ -n "$nm" ] || break
 		if [ -n "$want" ]; then
-			if [ "$nm" = "${want}${VW_ZIP_SUFFIX}" ]; then
+			if [ "$nm" = "${want}${sfx}" ]; then
 				url="$(jval "$f" "assets.${j}.browser_download_url")"
 				printf '%s\t%s' "$url" "$want"
 				return 0
 			fi
 		else
 			case "$nm" in
-				*"${VW_ZIP_SUFFIX}")
+				*"${sfx}")
 					url="$(jval "$f" "assets.${j}.browser_download_url")"
-					printf '%s\t%s' "$url" "${nm%"${VW_ZIP_SUFFIX}"}"
+					printf '%s\t%s' "$url" "${nm%"${sfx}"}"
 					return 0
 					;;
 			esac
 		fi
 		j=$((j + 1))
 	done
+	return 1
+}
+
+# release_zip: リリースの JSON から TARGET_VERSION 向けの配布 zip を 1 つ選び、
+# "<url><TAB><plugin-name>" を返す（zip_suffixes の順に試す）。
+release_zip() { # json-file, wanted-name (may be empty) -> "url<TAB>plugin-name"
+	local sfx
+	while IFS= read -r sfx; do
+		release_zip_with "$1" "$2" "$sfx" && return 0
+	done < <(zip_suffixes)
 	return 1
 }
 
@@ -394,7 +437,7 @@ prepare_source() { # -> 0 on success
 			found="$(release_zip "$f" "$OPT_NAME" || true)"
 			rm -f "$f"
 			if [ -z "$found" ]; then
-				fail "リリース '$tag' に配布 zip が見つかりません。"
+				fail "リリース '$tag' に Vectorworks ${TARGET_VERSION} 向けの配布 zip が見つかりません。"
 				return 1
 			fi
 			url="${found%%$'\t'*}"
@@ -423,6 +466,22 @@ prepare_source() { # -> 0 on success
 	return 0
 }
 
+# check_target_version: 対象の版を確かめ、インストール先の既定を埋める。版は
+# アセット名とパスに埋め込むので、4 桁の数字以外は通さない。
+check_target_version() { # -> 0 on success
+	case "$TARGET_VERSION" in
+		20[0-9][0-9]) ;;
+		*)
+			fail "Vectorworks の版が正しくありません: '$TARGET_VERSION'（例: 2026 / 2025）"
+			return 1
+			;;
+	esac
+	if [ -z "$PLUGINS_DIR" ]; then
+		PLUGINS_DIR="$HOME/Library/Application Support/Vectorworks/${TARGET_VERSION}/Plug-Ins"
+	fi
+	return 0
+}
+
 # parse_args: 引数を読む。**知らないオプションは読み飛ばす**（冒頭のコメント参照）。
 parse_args() {
 	while [ "$#" -gt 0 ]; do
@@ -434,6 +493,10 @@ parse_args() {
 				;;
 			--plugins-dir)
 				PLUGINS_DIR="${2:-}"
+				shift
+				;;
+			--vw)
+				TARGET_VERSION="${2:-}"
 				shift
 				;;
 			--from)
@@ -481,7 +544,7 @@ main() {
 	trap "rm -rf '$TMP_ROOT'" EXIT
 
 	local ok=1
-	if prepare_source && install_tree "$PREPARED_DIR" "$PREPARED_NAME"; then
+	if check_target_version && prepare_source && install_tree "$PREPARED_DIR" "$PREPARED_NAME"; then
 		ok=0
 	fi
 

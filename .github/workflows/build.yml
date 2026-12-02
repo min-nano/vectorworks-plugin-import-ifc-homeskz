@@ -24,10 +24,12 @@ jobs:
     runs-on: macos-15
 
     # **Vectorworks 2025 向けのビルド**（docs/development/build.md「Vectorworks 2025 向けの
-    # ビルド」）。2025 の SDK でコンパイル・リンクできることを毎回確かめる。成果物は CI の
-    # artifact に上げるだけで、**リリースには載せない**——インストール済みのアップデータは
-    # 版を区別せずに 2026 用のアセットを取りに行くので、同じリリースに 2025 用を並べると
-    # 取り違えうる（版ごとのアセットの選び方を決めるまで公開しない）。
+    # ビルド」）。2025 の SDK でコンパイル・リンクし、release が 2026 用と同じリリースに
+    # **版の印を持つ名前**（`<name>.vwlibrary-vw2025.zip`）で並べる。アップデータは殻から
+    # 渡された版でアセットを選ぶ（docs/development/auto-update/versions.md）。印を
+    # `.vwlibrary` と `.zip` の間に置く（`<name>-vw2025.vwlibrary.zip` にしない）のは、この
+    # 仕組みより前のアップデータが「末尾が .vwlibrary.zip のもの」へ選び直すので、そこに
+    # 2025 用が掛からないようにするため。
     #
     # 2025 の行が失敗しても 2026 の行は止めない（fail-fast: false）が、release は全行を
     # needs で待つので、2025 でビルドできない変更はリリースもされない。
@@ -41,6 +43,7 @@ jobs:
             sdk-cache-key: vw-sdk-2026-NNA-mac-v3
             artifact: vwlibrary-zips
             # 配布 zip の名前に足す版の印（2026 は付けない＝従来どおりの名前）。
+            # `<name>.vwlibrary<印>.zip` の形で入る（上の注記）。
             zip-tag: ""
           - vw: "2025"
             sdk-cache-key: vw-sdk-2025-NNA-mac-v1
@@ -232,8 +235,10 @@ jobs:
           # 無い 1 ファイルなので、インストーラは他のものと同じくそのまま置く。
           cp scripts/mcp/vw-mcp-server.py "stage/$name/"
           # zip の名前にだけ版の印（VW_ZIP_TAG。2025 なら "-vw2025"）を足す。中のバンドル名は
-          # どの版でも同じ（インストール先が版ごとの Plug-Ins なので衝突しない）。
-          ( cd "stage/$name" && zip -qry "$GITHUB_WORKSPACE/dist/$name${VW_ZIP_TAG:-}.vwlibrary.zip" \
+          # どの版でも同じ（インストール先が版ごとの Plug-Ins なので衝突しない）。印は
+          # `.vwlibrary` と `.zip` の間に入れる——末尾を `.vwlibrary.zip` にしないため
+          # （ジョブ冒頭の注記。docs/development/auto-update/versions.md）。
+          ( cd "stage/$name" && zip -qry "$GITHUB_WORKSPACE/dist/$name.vwlibrary${VW_ZIP_TAG:-}.zip" \
               "$name.vwlibrary" "$name.vwpayload" vw-install.sh vw-uninstall.sh \
               vw-mcp-server.py )
           # 同じものをリリースのアセットとしても出す（手動インストール／アンインストールの
@@ -244,7 +249,8 @@ jobs:
       - name: Upload plug-in artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          # release がダウンロードするのは 2026 の行の "vwlibrary-zips" だけ。
+          # 版ごとに別の名前（release が両方をダウンロードし、2025 用は別のフォルダへ
+          # 落とす）。
           name: ${{ matrix.artifact }}
           path: dist
 
@@ -257,7 +263,7 @@ jobs:
   # releases is deferred to the separate "release" job, which runs once all four
   # have finished — this job just produces and uploads its artifacts.
   build-windows:
-    # 版ごとの行列（理由・チェック名・リリースに載せないことは build-mac のコメント参照）。
+    # 版ごとの行列（理由・チェック名・リリースでのアセット名は build-mac のコメント参照）。
     name: build-windows${{ matrix.vw != '2026' && format(' (VW {0})', matrix.vw) || '' }}
 
     runs-on: windows-latest
@@ -392,8 +398,9 @@ jobs:
             # 1 ファイルなので、インストーラが他のものと同じくそのまま置く。
             "scripts/mcp/vw-mcp-server.py"
           ) | Where-Object { Test-Path $_ }
-          # zip の名前にだけ版の印（VW_ZIP_TAG）を足す（build-mac の Package bundle と同じ）。
-          Compress-Archive -Path $files -DestinationPath "dist/$name$($env:VW_ZIP_TAG).vlb.zip" -Force
+          # zip の名前にだけ版の印（VW_ZIP_TAG）を `.vlb` と `.zip` の間に足す（build-mac の
+          # Package bundle と同じ。末尾を `.vlb.zip` にしないため）。
+          Compress-Archive -Path $files -DestinationPath "dist/$name.vlb$($env:VW_ZIP_TAG).zip" -Force
           # 同じものをリリースのアセットとしても出す（手動インストール／アンインストールの
           # 入口。README「インストール」）。
           Copy-Item 'scripts/vw-install.ps1', 'scripts/vw-uninstall.ps1' -Destination 'dist/' -Force
@@ -402,7 +409,7 @@ jobs:
       - name: Upload plug-in artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          # release がダウンロードするのは 2026 の行の "vlb-zips" だけ。
+          # 版ごとに別の名前（build-mac と同じ）。
           name: ${{ matrix.artifact }}
           path: dist
 
@@ -729,8 +736,9 @@ jobs:
   # have finished
   # (needs: [build-mac, build-windows, tidy-mac, tidy-windows]) so a single
   # release carries the macOS (.vwlibrary.zip) and Windows (.vlb.zip) assets
-  # together — and so a clang-tidy finding still blocks publishing even though
-  # the builds themselves succeeded. The analysis runs CONCURRENTLY with the
+  # together, for Vectorworks 2026 and (as ".vwlibrary-vw2025.zip" /
+  # ".vlb-vw2025.zip") 2025 — and so a clang-tidy finding still blocks publishing
+  # even though the builds themselves succeeded. The analysis runs CONCURRENTLY with the
   # builds rather than inside them, so keeping it as a gate costs no extra time. Splitting this
   # out of the build jobs means neither platform publishes on its own, so there
   # is no create/attach race between them:
@@ -785,9 +793,9 @@ jobs:
       # Pull both build jobs' zips into a single dist/ folder. The macOS job
       # uploaded the ".vwlibrary.zip" bundle plus vw-install.sh / vw-uninstall.sh;
       # the Windows job the ".vlb.zip" module plus the .ps1 pair. After both
-      # downloads dist/ holds every asset this release carries — the two platform
-      # zips plus the install/uninstall scripts（手動インストールとアンインストールの
-      # 入口。scripts/vw-install.sh・scripts/vw-uninstall.sh の冒頭）。
+      # downloads dist/ holds the 2026 platform zips plus the install/uninstall
+      # scripts（手動インストールとアンインストールの入口。scripts/vw-install.sh・
+      # scripts/vw-uninstall.sh の冒頭）; the 2025 zips land in dist-vw2025/ (below).
       - name: Download macOS artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -800,8 +808,24 @@ jobs:
           name: vlb-zips
           path: dist
 
+      # Vectorworks 2025 向けの配布 zip（ビルドジョブの 2025 の行）。**別のフォルダへ落とす**
+      # ——2025 の行の artifact にもインストーラ／アンインストーラが入っているので、同じ
+      # dist/ へ落とすと 2026 の行のものを上書きする（中身は同じだが、リリースに載せる
+      # スクリプトの出所を 2026 の行の 1 つに保つ）。ここから使うのは版の印を持つ zip だけ。
+      - name: Download macOS artifacts (VW 2025)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vwlibrary-zips-vw2025
+          path: dist-vw2025
+
+      - name: Download Windows artifacts (VW 2025)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vlb-zips-vw2025
+          path: dist-vw2025
+
       - name: List downloaded assets
-        run: ls -l dist
+        run: ls -l dist dist-vw2025
 
       - name: Publish stable release (main)
         # Runs on a push to main, and when stable-release-healthcheck.yml (scheduled
@@ -822,7 +846,9 @@ jobs:
           commit=${BUILD_SHA}
           built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           EOF
-          # Delete + recreate as one unit, attaching both platform assets at once.
+          # Delete + recreate as one unit, attaching both platform assets at once
+          # (and the Vectorworks 2025 ones, under their version-tagged names —
+          # docs/development/auto-update/versions.md).
           # A missed stable release can go unnoticed, so retry with a long backoff
           # to ride out an extended GitHub API outage. If every attempt still
           # fails, the scheduled stable-release-healthcheck.yml notices the drift
@@ -832,6 +858,8 @@ jobs:
             gh release create stable \
               "dist/min-nano_structure.vwlibrary.zip" \
               "dist/min-nano_structure.vlb.zip" \
+              "dist-vw2025/min-nano_structure.vwlibrary-vw2025.zip" \
+              "dist-vw2025/min-nano_structure.vlb-vw2025.zip" \
               "dist/vw-install.sh" \
               "dist/vw-install.ps1" \
               "dist/vw-uninstall.sh" \
@@ -896,6 +924,8 @@ jobs:
           gh release create "$tag" \
             "dist/min-nano_structureDev.vwlibrary.zip" \
             "dist/min-nano_structureDev.vlb.zip" \
+            "dist-vw2025/min-nano_structureDev.vwlibrary-vw2025.zip" \
+            "dist-vw2025/min-nano_structureDev.vlb-vw2025.zip" \
             "dist/vw-install.sh" \
             "dist/vw-install.ps1" \
             "dist/vw-uninstall.sh" \

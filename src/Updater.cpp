@@ -40,6 +40,19 @@ using namespace HomeskzIfcImport::UpdaterParse;
 
 namespace
 {
+	// この殻がビルドされた Vectorworks の版（CMakeLists.txt の VW_TARGET_VERSION。2026 /
+	// 2025）を 10 進の文字列で返す。同梱スクリプトへ環境変数 VW_TARGET_VERSION として渡し、
+	// スクリプトはこれでリリースから**自分の版向けの**配布 zip を選ぶ
+	// （docs/development/auto-update/versions.md）。渡さないと、2025 の Plug-Ins に 2026 用が
+	// 入る。
+	//
+	// 実行時に Vectorworks へ版を尋ねないのは、プラグインはビルドした SDK の版でしか読み込まれ
+	// ないので、コンパイル時の値がそのまま「いま動いている版」だから。
+	std::string TargetVersionText()
+	{
+		return std::to_string(VW_TARGET_VERSION);
+	}
+
 	// -----------------------------------------------------------------------
 	// Bundled-script discovery + invocation. Two platform implementations of the
 	// same primitives:
@@ -105,10 +118,13 @@ namespace
 		// Point the script at the folder this build was actually loaded from, so
 		// it reads the installed commit from — and installs over — the copy
 		// Vectorworks really uses (not a guessed default path).
-		std::string env;
+		//
+		// **自分がビルドされた Vectorworks の版も渡す**（TargetVersionText）。スクリプトは
+		// これでリリースからどの版向けのアセットを取るかを決める。
+		std::string env = "VW_TARGET_VERSION=" + ShellQuote(TargetVersionText()) + " ";
 		const std::string pluginsDir = BundlePluginsDir();
 		if (!pluginsDir.empty())
-			env = "VW_PLUGINS_DIR=" + ShellQuote(pluginsDir) + " ";
+			env += "VW_PLUGINS_DIR=" + ShellQuote(pluginsDir) + " ";
 
 		std::string cmd = env + "/bin/bash " + ShellQuote(script);
 		for (const std::string& a : args)
@@ -215,9 +231,21 @@ namespace
 		// it reads the installed commit from — and installs over — the copy
 		// Vectorworks really uses (not a guessed default path). The child
 		// PowerShell inherits this process environment.
+		//
+		// **自分がビルドされた Vectorworks の版も渡す**（TargetVersionText）。スクリプトは
+		// これでリリースからどの版向けのアセットを取るかを決める。
+		::SetEnvironmentVariableW(L"VW_TARGET_VERSION", Widen(TargetVersionText()).c_str());
 		const std::string pluginsDir = BundlePluginsDir();
 		if (!pluginsDir.empty())
 			::SetEnvironmentVariableW(L"VW_PLUGINS_DIR", Widen(pluginsDir).c_str());
+		// 渡した環境変数を Vectorworks のプロセスに残さない（スクリプトの起動に
+		// 失敗したときも）。
+		const auto clearEnv = [&pluginsDir]()
+		{
+			::SetEnvironmentVariableW(L"VW_TARGET_VERSION", nullptr);
+			if (!pluginsDir.empty())
+				::SetEnvironmentVariableW(L"VW_PLUGINS_DIR", nullptr);
+		};
 
 		std::string cmd = "powershell -NoProfile -ExecutionPolicy Bypass -File " + CmdQuote(script);
 		for (const std::string& a : args)
@@ -229,8 +257,7 @@ namespace
 		FILE* pipe = ::_popen(cmd.c_str(), "r");
 		if (pipe == nullptr)
 		{
-			if (!pluginsDir.empty())
-				::SetEnvironmentVariableW(L"VW_PLUGINS_DIR", nullptr);
+			clearEnv();
 			return false;
 		}
 
@@ -241,8 +268,7 @@ namespace
 			out.append(buf.data(), n);
 		::_pclose(pipe);
 
-		if (!pluginsDir.empty())
-			::SetEnvironmentVariableW(L"VW_PLUGINS_DIR", nullptr);
+		clearEnv();
 		return true;
 	}
 

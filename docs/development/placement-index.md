@@ -108,6 +108,7 @@
 | 試験用屋根面と最小 IFC | `tests/RoofSample.h` |
 | 実機テストのテンプレート（MCP の `vw_run_test` の `template` に毎周渡す `.sta`。M40） | `tests/fixtures/Default.sta` |
 | GitHub のトークン（キーチェーン／DPAPI の保存先・探索順・`gh` の探し場所）。`vw-update` が source する | `scripts/vw-token.{sh,ps1}` |
+| Vectorworks の版ごとの配布 zip の選び方（版の印を持たない版 `VW_UNTAGGED_VERSION`・自分の版 → 印の無いもの（2026 のときだけ）の順・別の版へ倒さない） | `vw-update` の `plugin_zip_url`（Windows は `Get-PluginZipUrl`）。インストーラの `release_zip` / `Get-ReleaseZip` は単独で配られて他を読み込めないので、同じ規則を写して持つ（[版ごとのアセット](auto-update/versions.md)） |
 | GitHub へのアクセスに失敗したときの理由の文面（HTTP の番号・curl の終了コード・API 制限といつ戻るか） | `vw-update` の `http_reason` / `curl_reason`（Windows は `Get-ApiFailureReason`）。呼び出し側は `api_error` で 1 行に添えるだけ |
 
 補足:

@@ -1,6 +1,7 @@
 <#
     vw-update.ps1 — download the latest CI build of the min-nano_structure Vectorworks
-    plug-in and install it into your Vectorworks 2026 Plug-Ins folder (Windows).
+    plug-in and install it into your Vectorworks Plug-Ins folder (Windows; 2026, or
+    2025 with VW_TARGET_VERSION=2025 — see "Overridable via environment" below).
 
     This is the Windows counterpart of scripts/vw-update.sh. On Windows a
     Vectorworks plug-in module is a "<name>.vlb" file (a DLL) with a sibling
@@ -63,9 +64,12 @@
     finds one (env / saved token / `gh`), to lift the API rate limit.
 
     Overridable via environment:
-      VW_REPO         owner/repo             (default below)
-      VW_PLUGINS_DIR  Vectorworks Plug-Ins   (default: user folder for VW 2026;
-                      the plug-in always passes the folder it actually loaded from)
+      VW_REPO            owner/repo             (default below)
+      VW_TARGET_VERSION  Vectorworks の版（2026 / 2025。既定 2026）。どの版向けのアセットを
+                         選ぶかと、VW_PLUGINS_DIR の既定を決める。プラグインは自分が
+                         ビルドされた版を必ず渡す（src/Updater.cpp）
+      VW_PLUGINS_DIR     Vectorworks Plug-Ins   (default: user folder for VW_TARGET_VERSION;
+                         the plug-in always passes the folder it actually loaded from)
 #>
 
 #requires -version 5
@@ -78,11 +82,24 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } c
 
 $VW_REPO = if ($env:VW_REPO) { $env:VW_REPO } else { 'min-nano/vectorworks-plugin-import-ifc-homeskz' }
 $VW_API  = "https://api.github.com/repos/$VW_REPO"
-$VW_PLUGINS_DIR = if ($env:VW_PLUGINS_DIR) { $env:VW_PLUGINS_DIR } else { Join-Path $env:APPDATA 'Nemetschek\Vectorworks\2026\Plug-Ins' }
+
+# **アセットの名前に版の印を持たない版。** リリースの `<name>.vlb.zip` はこの版向けで、
+# 版の印を持たない名前しか知らない**この仕組みより前のアップデータ**（すべて 2026 用）が
+# 取りに来るのもこれ（Get-PluginZipUrl）。
+$VW_UNTAGGED_VERSION = '2026'
+
+# 対象の Vectorworks の版。プラグイン（殻）が自分にコンパイルされた版（CMake の
+# VW_TARGET_VERSION）を環境変数で渡す。渡されない——手で実行した、またはこの仕組みより
+# 前の殻が新しいこのスクリプトを呼んだ——ときは、版の印を持たない版（従来どおりの動き）。
+# 4 桁の数字でなければ同じく既定へ倒す（アセット名に埋め込むので、任意の文字列は通さない）。
+$VW_TARGET_VERSION = if ($env:VW_TARGET_VERSION -match '^20[0-9]{2}$') { $env:VW_TARGET_VERSION } else { $VW_UNTAGGED_VERSION }
+
+$VW_PLUGINS_DIR = if ($env:VW_PLUGINS_DIR) { $env:VW_PLUGINS_DIR } else { Join-Path $env:APPDATA "Nemetschek\Vectorworks\$VW_TARGET_VERSION\Plug-Ins" }
 
 # 配布 zip のアセット名の末尾。アセット名全体を固定せず末尾でも選べるように
 # してあるのは、**将来アセット名（プラグイン名）が変わっても、インストール済みの古い
 # このスクリプトが「見つかりません」で止まらない**ようにするため（Get-PluginZipUrl）。
+# 版の印を持たない版（$VW_UNTAGGED_VERSION）のアセットの末尾である。
 $VW_ZIP_SUFFIX = '.vlb.zip'
 # 配置を委ねる先（ダウンロードした zip の直下にある）。冒頭のコメント参照。
 $VW_INSTALLER = 'vw-install.ps1'
@@ -208,18 +225,47 @@ function Get-AssetUrl($release, [string] $want) {
     return $null
 }
 
-# 配布 zip の URL。**名前が完全一致しなければ、末尾が $VW_ZIP_SUFFIX のアセットで選び
-# 直す。** このスクリプトはインストール済みの（＝古い）ものが走るので、アセット名を
-# 固定すると名前が変わった瞬間にアップデートの経路そのものが途切れる（利用者は
-# 手動でダウンロードするしかなくなる）。1 つのリリースが持つ配布 zip はそのチャンネルの 1 つだけ
-# なので、末尾での照合で取り違えは起きない。
-function Get-PluginZipUrl($release, [string] $name) {
-    $url = Get-AssetUrl $release ($name + $VW_ZIP_SUFFIX)
+# 版の印を持つアセットの末尾（`<name>.vlb-vw2025.zip` の `.vlb-vw2025.zip`）。**末尾が
+# $VW_ZIP_SUFFIX にならない形にしてある**のが要点——この仕組みより前のアップデータは
+# 「末尾が .vlb.zip のもの」へ選び直すので、`-vw2025.vlb.zip` のような名前にすると、2026 用の
+# アセットが見つからなかったときに 2025 用を拾いうる。
+function Get-VersionedZipSuffix {
+    return ".vlb-vw$VW_TARGET_VERSION.zip"
+}
+
+# 名前が完全一致するアセット、無ければ末尾が $suffix のアセットの URL。どちらも無ければ $null。
+function Find-ZipUrl($release, [string] $name, [string] $suffix) {
+    $url = Get-AssetUrl $release ($name + $suffix)
     if ($url) { return $url }
     foreach ($a in $release.assets) {
-        if ($a.name -and $a.name.EndsWith($VW_ZIP_SUFFIX)) { return $a.browser_download_url }
+        if ($a.name -and $a.name.EndsWith($suffix)) { return $a.browser_download_url }
     }
     return $null
+}
+
+# 配布 zip の URL（このスクリプトが受け持つ版 $VW_TARGET_VERSION 向けのもの）。
+#
+# 1 つのリリースは、版の印を持たない `<name>.vlb.zip`（$VW_UNTAGGED_VERSION 向け）と、版の
+# 印を持つ `<name>.vlb-vw<版>.zip`（それ以外の版向け）を並べて持つ。選ぶ順は:
+#
+#   1. 自分の版の印を持つアセット（名前の完全一致 → 末尾 Get-VersionedZipSuffix）。
+#   2. **自分が $VW_UNTAGGED_VERSION のときだけ**、版の印を持たないアセット（完全一致 →
+#      末尾 $VW_ZIP_SUFFIX）。
+#
+# **ほかの版は 2 へ進まない。** 進むと、その版向けのアセットが無いリリース（この仕組みより
+# 前のもの・ビルドが失敗したもの）で 2026 用を拾い、別の版の Plug-Ins へ入れてしまう。
+# 見つからなければ $null を返し、呼び出し側は「この版向けのビルドが無い」と扱う。
+#
+# 末尾での照合を残すのは、**名前が完全一致しなくても選び直す**ため。このスクリプトは
+# インストール済みの（＝古い）ものが走るので、アセット名を固定すると名前（プラグイン名）が
+# 変わった瞬間にアップデートの経路そのものが途切れる（利用者は手動でダウンロードするしか
+# なくなる）。1 つのリリースが持つ配布 zip はチャンネルと版ごとに 1 つだけで、版ごとの末尾が
+# 互いに他方の末尾にならない（Get-VersionedZipSuffix の注記）ので、取り違えは起きない。
+function Get-PluginZipUrl($release, [string] $name) {
+    $url = Find-ZipUrl $release $name (Get-VersionedZipSuffix)
+    if ($url) { return $url }
+    if ($VW_TARGET_VERSION -ne $VW_UNTAGGED_VERSION) { return $null }
+    return (Find-ZipUrl $release $name $VW_ZIP_SUFFIX)
 }
 
 # Get-PluginDir: そのプラグインが持つフォルダ（<Plug-Ins>\<name>\）。**インストーラと
@@ -424,7 +470,13 @@ function Invoke-QStable {
 
     $latestFull = $rel.target_commitish
     $url = Get-PluginZipUrl $rel 'min-nano_structure'
-    if (-not $latestFull -or -not $url) { Write-Output 'error=stable リリースの情報が不完全です。'; return }
+    if (-not $latestFull) { Write-Output 'error=stable リリースの情報が不完全です。'; return }
+    # 自分の版向けのアセットが無い（2025 用を載せる前のリリースなど）。別の版のものは
+    # 選ばない（Get-PluginZipUrl）ので、ここで止めて理由を伝える。
+    if (-not $url) {
+        Write-Output "error=stable リリースに Vectorworks $VW_TARGET_VERSION 向けのビルドがありません。"
+        return
+    }
 
     Write-Output ("installed=" + (Get-InstalledCommit 'min-nano_structure'))
     Write-Output ("latest=" + (Get-Short $latestFull))
@@ -443,7 +495,8 @@ function Invoke-QDev {
             $url = Get-PluginZipUrl $rel 'min-nano_structureDev'
             if ($url) {
                 $name = if ($rel.name) { $rel.name } else { $rel.tag_name }
-                # Only list builds that actually have a downloadable asset.
+                # Only list builds that actually have a downloadable asset（自分の版向けの
+                # アセットが無いビルド——2025 用を載せる前のもの——も並べない）。
                 Write-Output ("build`t" + (Get-Short $rel.target_commitish) + "`t" + $name + "`t" +
                               $url + "`t" + (Get-ReleaseBranch $rel))
             }
@@ -508,7 +561,8 @@ function Invoke-Stable {
 
     $url = Get-PluginZipUrl $rel 'min-nano_structure'
     $latest = Get-Short $rel.target_commitish
-    if (-not $latest -or -not $url) { Write-Host 'エラー: 安定版リリースの情報が不完全です。' -ForegroundColor Red; return }
+    if (-not $latest) { Write-Host 'エラー: 安定版リリースの情報が不完全です。' -ForegroundColor Red; return }
+    if (-not $url) { Write-Host "エラー: 安定版リリースに Vectorworks $VW_TARGET_VERSION 向けのビルドがありません。" -ForegroundColor Red; return }
 
     $installed = Get-InstalledCommit 'min-nano_structure'
     if ($installed -eq $latest) { Write-Host "既に最新です（build $installed）。"; return }
