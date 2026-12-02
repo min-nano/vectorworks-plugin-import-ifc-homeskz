@@ -769,7 +769,7 @@ jobs:
           # A missed stable release can go unnoticed, so retry with a long backoff
           # to ride out an extended GitHub API outage. If every attempt still
           # fails, the scheduled stable-release-healthcheck.yml notices the drift
-          # and re-dispatches this build to republish.
+          # and calls this workflow (workflow_call) on main to republish.
           publish() {
             gh release delete stable --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
             gh release create stable \

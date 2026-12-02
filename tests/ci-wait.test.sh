@@ -539,6 +539,19 @@ out="$(run_ci_wait "$s" --ref main)"
 rc="$?"
 check_eq "$rc" "0" "a lone ci-debug check still finishes"
 
+t "ci-wait: the healthcheck's rebuild checks do not wait for result"
+# rebuild / … has the same shape as ci.yml's checks, but its workflow has no
+# result job; waiting for one would only end in timed-out-waiting.
+s="$(scenario rebuild-only)"
+echo '{"sha":"aab505"}' >"$s/commits_main"
+named_checks_json "rebuild / build-mac" completed success \
+	"rebuild / release" completed success >"$s/commits_aab505_check-runs"
+echo '{"total_count":0,"state":"pending"}' >"$s/commits_aab505_status"
+out="$(run_ci_wait "$s" --ref main)"
+rc="$?"
+check_eq "$rc" "0" "finishes without a result check"
+check_not_contains "$out" "result を待っています" "and never waits for one"
+
 t "ci-wait: an unresolvable ref fails fast"
 s="$(scenario missing)"
 echo '{"message":"Not Found"}' >"$s/commits_nope"

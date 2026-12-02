@@ -49,10 +49,11 @@ Bash(run_in_background: true):
 PR の購読で、ローカルのセッションは周の区切りの `gh pr view --comments` で読みます
 （[自動レビュー](pr-review.md)）。
 
-その代わり、`ci.yml` のチェック（`build / build-mac` のように名前に ` / ` を含むもの）がある commit
+その代わり、`ci.yml` のチェック（`lint / `・`test / `・`build / ` で始まるもの）がある commit
 では、**集約の `result` が現れて終わるまで待ちます。** `result` は `needs` で後から作られるので、
 それを待たないと、呼び出したジョブが揃った瞬間を「全部終わった」と取り違えうるためです。
-`ci-debug` の `debug` だけの commit では `result` を待ちません。
+`ci-debug` の `debug` だけの commit や、`stable-release-healthcheck.yml` の `rebuild / …` だけの
+commit では `result` を待ちません。
 
 **CI が始まらない（`no-checks`・PR の Checks が 0 のまま）ときに疑う順序**（どれも「必ず
 そうなる」規則ではないので、断定して報告しないこと）:

@@ -54,8 +54,8 @@
 # 自動レビューを呼び出すので、それまで待つとレビュー準備完了の PR では待機が数十分延びる。
 # レビューの結果は、クラウドのセッションは PR の購読で、ローカルのセッションは
 # `gh pr view --comments` で読む（docs/development/ci/pr-review.md）。その代わり、ci.yml の
-# チェック（`<ジョブ> / <ジョブ>` の形）がある commit では、集約の `result` が現れて終わる
-# まで待つ。`result` は needs で後から作られるので、それを待たないと、検査・テスト・ビルドが
+# チェック（`lint / `・`test / `・`build / ` で始まるもの）がある commit では、集約の `result` が
+# 現れて終わるまで待つ。`result` は needs で後から作られるので、それを待たないと、検査・テスト・ビルドが
 # 揃った瞬間を「全部終わった」と取り違えうる。
 #
 # `timed-out-waiting` / `api-error` は「CI が失敗した」ではなく**待機側が見届けられ
@@ -211,9 +211,13 @@ resolve_head() {
 BAD_CONCLUSIONS='["failure","timed_out","cancelled","action_required","startup_failure","stale"]'
 
 # 待たないチェックの名前の接頭辞（ci.yml の review ジョブが呼ぶ review.yml のジョブ）と、ci.yml の
-# チェックがあるときに必ず待つ集約のチェックの名前。どちらも ci.yml のジョブの ID で決まる。
+# チェックがあるときに必ず待つ集約のチェックの名前。ci.yml のチェックかどうかは、result が
+# 集約する呼び出し（lint・test・build）の接頭辞で判断する（" / " を含むだけでは判断しない。
+# stable-release-healthcheck.yml の rebuild / … も同じ形だが、result を持たない）。どれも ci.yml の
+# ジョブの ID で決まる。
 REVIEW_PREFIX='review / '
 RESULT_CHECK='result'
+CI_CHECK_PATTERN='^(lint|test|build) / '
 
 CHECKS_BODY=""
 STATUS_BODY=""
@@ -269,11 +273,11 @@ probe_checks() {
 	POLL_STATUS="checks=${completed}/${total} 完了"
 	[ "$completed" -eq "$total" ] || return 1
 
-	# ci.yml のチェック（名前に " / " を含む呼び出し先のジョブ）があるのに、集約の result が
+	# ci.yml のチェック（CI_CHECK_PATTERN に合う呼び出し先のジョブ）があるのに、集約の result が
 	# まだ無ければ待つ（needs で後から作られるため）。
 	local need_result
-	need_result="$(jq -r --arg r "$RESULT_CHECK" '
-		if ([.check_runs[] | select(.name | contains(" / "))] | length) > 0
+	need_result="$(jq -r --arg r "$RESULT_CHECK" --arg c "$CI_CHECK_PATTERN" '
+		if ([.check_runs[] | select(.name | test($c))] | length) > 0
 		   and ([.check_runs[] | select(.name == $r)] | length) == 0
 		then "yes" else "no" end' "$CHECKS_BODY" 2>/dev/null)"
 	if [ "$need_result" = "yes" ]; then

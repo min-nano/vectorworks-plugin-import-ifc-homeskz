@@ -276,7 +276,7 @@ jobs:
         run: yamllint --strict .
 
   # ruff over the auto-review script (scripts/review/review.py — the Claude Agent
-  # SDK driver that pr-review's review job runs). Format check and lint, both with
+  # SDK driver that review.yml's review job runs). Format check and lint, both with
   # ruff's defaults except the 100-column limit in scripts/review/ruff.toml. The
   # older Python helpers elsewhere under scripts/ are deliberately out of scope.
   ruff:
