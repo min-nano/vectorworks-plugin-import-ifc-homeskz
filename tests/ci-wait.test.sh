@@ -361,6 +361,19 @@ checks_json() {
 	jq -c --argjson r "$out" -n '{total_count: ($r | length), check_runs: $r}'
 }
 
+# named_checks_json <name> <status> <conclusion>...: like checks_json, with the
+# check names given (the ci.yml / review cases depend on the names).
+named_checks_json() {
+	local out="[]"
+	while [ "$#" -gt 0 ]; do
+		out="$(jq -c --arg n "$1" --arg s "$2" --arg c "$3" \
+			'. + [{name: $n, status: $s, conclusion: (if $c == "" then null else $c end),
+			       html_url: ("https://example.invalid/" + $n)}]' <<<"$out")"
+		shift 3
+	done
+	jq -c --argjson r "$out" -n '{total_count: ($r | length), check_runs: $r}'
+}
+
 # run_ci_wait <scenario-dir> <args...>: run the real script against the fake API.
 run_ci_wait() {
 	local scen="$1"
@@ -473,6 +486,58 @@ out="$(run_ci_wait "$s" --pr 7 --no-follow)"
 rc="$?"
 check_eq "$rc" "1" "a stale green does not exit 0"
 check_contains "$out" "conclusion=head-moved" "the reason is explicit"
+
+t "ci-wait: the auto-review checks are not waited for"
+# ci.yml runs the auto-review after the CI; waiting for it would stretch the
+# wait by tens of minutes on a ready PR. Its result comes as a PR review.
+s="$(scenario review-running)"
+echo '{"sha":"aab101"}' >"$s/commits_main"
+named_checks_json "build / build-mac" completed success "result" completed success \
+	"review / setup" completed success "review / review" in_progress "" \
+	"review / verdict" queued "" >"$s/commits_aab101_check-runs"
+echo '{"total_count":0,"state":"pending"}' >"$s/commits_aab101_status"
+out="$(run_ci_wait "$s" --ref main)"
+rc="$?"
+check_eq "$rc" "0" "a running review does not hold the wait open"
+check_contains "$out" "conclusion=success" "the CI result is reported"
+check_contains "$out" "自動レビューのチェック 3 件" "and the skipped review checks are mentioned"
+check_not_contains "$out" "review / review" "without listing them as checks"
+
+t "ci-wait: a failed auto-review is not a CI failure"
+s="$(scenario review-failed)"
+echo '{"sha":"aab202"}' >"$s/commits_main"
+named_checks_json "lint / clang-tidy" completed success "result" completed success \
+	"review / verdict" completed failure >"$s/commits_aab202_check-runs"
+echo '{"total_count":0,"state":"pending"}' >"$s/commits_aab202_status"
+out="$(run_ci_wait "$s" --ref main)"
+rc="$?"
+check_eq "$rc" "0" "only the CI checks decide the conclusion"
+check_contains "$out" "conclusion=success" "reported as success"
+
+t "ci-wait: waits for result once the ci.yml checks exist"
+# result is created later (needs), so the called jobs finishing first must not
+# read as "everything finished".
+s="$(scenario wait-result)"
+echo '{"sha":"aab303"}' >"$s/commits_main"
+named_checks_json "build / build-mac" completed success \
+	"test / test" completed success >"$s/commits_aab303_check-runs"
+named_checks_json "build / build-mac" completed success "test / test" completed success \
+	"result" completed failure >"$s/commits_aab303_check-runs@3"
+echo '{"total_count":0,"state":"pending"}' >"$s/commits_aab303_status"
+out="$(run_ci_wait "$s" --ref main)"
+rc="$?"
+check_eq "$rc" "1" "the late result decides the outcome"
+check_contains "$out" "result を待っています" "and the wait for it is reported"
+check_contains "$out" "conclusion=failure" "a failed result is a failure"
+
+t "ci-wait: checks without ci.yml (ci-debug) do not wait for result"
+s="$(scenario no-result)"
+echo '{"sha":"aab404"}' >"$s/commits_main"
+named_checks_json "debug" completed success >"$s/commits_aab404_check-runs"
+echo '{"total_count":0,"state":"pending"}' >"$s/commits_aab404_status"
+out="$(run_ci_wait "$s" --ref main)"
+rc="$?"
+check_eq "$rc" "0" "a lone ci-debug check still finishes"
 
 t "ci-wait: an unresolvable ref fails fast"
 s="$(scenario missing)"

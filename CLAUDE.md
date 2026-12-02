@@ -443,6 +443,8 @@ run は PR の CI ではないので、どちらもスクリプトで待つ）�
 
 - **`sleep` で待たない。待機ループをその場で手書きしない。** どちらも「CI は終わっているのに
   気付かない」事故を実際に起こしている。
+- **`ci-wait` は自動レビュー（`review / …`）を待たず、`result` までで終わる**（レビューの結果は
+  購読か `gh pr view --comments` で読む）。
 - 最終行 `ci-wait: done (conclusion=… exit=…)` を読む。**`success` でも並んだチェック名を確かめる**
   （`debug` しか無ければ本来の CI は走っていない）。`timed-out-waiting` / `api-error` は CI の
   失敗ではない。
