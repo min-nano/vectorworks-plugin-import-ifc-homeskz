@@ -134,7 +134,7 @@ tests/                      無 SDK の単体テスト（詳細は tests/README.
                             共有するフィクスチャ読み込み・近似比較・合成 STEP テキストの
                             組み立て・試験用屋根面
   fixtures/                 ホームズ君 EX 出力の実 IFC・最小の合成 IFC・実機確認の
-                            テンプレート（Default.sta）
+                            テンプレート（Default_2025.sta / Default_2026.sta）
 resources/
   min-nano_structure.vwr/…           メニュー・PIO の文字列（stable も dev も同じ）
 scripts/
