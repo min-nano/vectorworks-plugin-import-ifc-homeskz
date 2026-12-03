@@ -5,7 +5,7 @@ CMake 3.20+ と、対象プラットフォームの **Vectorworks 2026 SDK** が
 は環境変数）。
 
 ローカルの既定（`VW_BUILD_CHANNEL=both`）では **stable と dev の両方**をビルドします。
-dev は同じソースを `VW_DEV_BUILD` 付きでコンパイルしたもので（MCP ブリッジ・検算を含む）、名前は
+dev は同じソースを `VW_DEV_BUILD` 付きでコンパイルしたもので（検算と、開発版の更新の流れを含む）、名前は
 stable と同じ `min-nano_structure` です。同じ名前なので、`both` では dev をビルドツリーの `dev/` に
 出します（下の成果物の場所の `build/` を `build/dev/` に読み替える）。片方だけでよければ
 `-DVW_BUILD_CHANNEL=stable` / `dev` を渡します（CI は公開する種類だけをビルドします。

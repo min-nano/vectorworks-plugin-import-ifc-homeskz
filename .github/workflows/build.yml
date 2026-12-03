@@ -848,6 +848,16 @@ jobs:
               --notes-file notes.txt \
               --latest
           }
+          # **古いコミットを公開し直さない。** 古い実行を再実行すると、そのコミットが最新の
+          # リリース（--latest）になり、プラグインは古いビルドを「最新」として扱う。main が
+          # このコミットより先へ進んでいれば、新しいコミットの実行が公開するので、ここは何も
+          # しない。API の一時的な失敗（空）では止めない（取りこぼしは healthcheck が拾う
+          # が、公開しないことのほうが気付きにくい）。
+          head="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha 2>/dev/null || true)"
+          if [ -n "$head" ] && [ "$head" != "$BUILD_SHA" ]; then
+            echo "main has moved on to ${head}; not publishing the older ${BUILD_SHA}."
+            exit 0
+          fi
           if publish; then exit 0; fi
           attempts=1
           for delay in 30 60 120 300 600; do
@@ -892,6 +902,15 @@ jobs:
           }
           if [ "$(pr_state)" != "open" ]; then
             echo "PR #${PR_NUMBER} is no longer open; skipping dev prerelease publish to avoid orphaning it."
+            exit 0
+          fi
+          # **PR の先頭より古いコミットを公開しない。** 古い実行を再実行すると、そのブランチの
+          # 最新のプレリリースが古いコミットになり、プラグインは古いビルドへの「更新」を勧める
+          # （プラグインは一覧で先に現れたもの＝新しく作られたものをブランチの最新とする）。
+          # 新しいコミットの実行が公開するので、ここは何もしない。取得できなければ（空）止めない。
+          head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha 2>/dev/null || true)"
+          if [ -n "$head" ] && [ "$head" != "$BUILD_SHA" ]; then
+            echo "PR #${PR_NUMBER} has moved on to ${head}; not publishing the older ${BUILD_SHA}."
             exit 0
           fi
           # Dev builds are only used while actively working on a branch, so no

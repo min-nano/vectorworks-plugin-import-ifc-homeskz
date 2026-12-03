@@ -43,7 +43,8 @@ jobs:
     steps:
       - name: Delete the pull request's dev prereleases
         run: |
-          set -eu
+          # pipefail: 一覧の取得が失敗したら、何も消さずに緑で終わらせない。
+          set -euo pipefail
           api="repos/$GH_REPO"
           # 形は scripts/dev-tag.sh が作るもの（slug が空なら dev-<PR 番号>-<短い sha>）。
           # $ENV は jq の式なので、シェルに展開させない。
@@ -63,3 +64,23 @@ jobs:
               gh api -X DELETE "$api/git/refs/tags/$tag"
               echo "removed the tag $tag"
             done
+
+      # 以前の形（PR ごとに 1 つの転がりタグ dev-<slug>。PR #226 より前）のプレリリース。
+      # 上の形に合わないので、PR #226 より前から開いていた PR が閉じたときに残らないよう、
+      # 以前の cleanup と同じ規則で 1 つだけ消す。そうした PR が無くなったら、この手順は消してよい。
+      - name: Delete the pull request's old rolling dev prerelease
+        env:
+          # ブランチの名前は PR から来るので、${{ }} をスクリプトへ埋め込まず環境変数で渡す
+          # （シェルの構文にならないように）。
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          slug="$(printf '%s' "$BRANCH" | tr '/:@ ' '----' | tr -c 'A-Za-z0-9._-' '-')"
+          tag="dev-${slug}"
+          prerelease="$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .prerelease 2>/dev/null || true)"
+          if [ "$prerelease" = "true" ]; then
+            gh release delete "$tag" --repo "$GH_REPO" --cleanup-tag --yes
+            echo "removed the old rolling prerelease $tag"
+          else
+            echo "no old rolling prerelease $tag"
+          fi

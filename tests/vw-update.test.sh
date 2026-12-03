@@ -165,6 +165,7 @@ api_get() { # api-subpath
 	local fixture=""
 	case "$1" in
 		releases/latest) fixture="${VW_TEST_STABLE_JSON:-}" ;;
+		*"&page=2") fixture="${VW_TEST_RELEASES_PAGE2_JSON:-}" ;;
 		releases*) fixture="${VW_TEST_RELEASES_JSON:-}" ;;
 	esac
 	[ -n "$fixture" ] && [ -f "$fixture" ] || return 1
@@ -341,6 +342,31 @@ check_contains "$out" $'build\tbbb2222\tDev: feature/y (bbb2222)\thttps://exampl
 	"feature/y row (no body) leaves the branch empty"
 check_not_contains "$out" "feature/z" "asset-less dev build is skipped"
 check_not_contains "$out" $'build\tzzz9999' "the stable (non dev-*) release is skipped"
+
+# **一覧は 1 ページ（100 件）で止めない。** main への push ごとのリリースと PR への push ごとの
+# プレリリースが増えて消えないので、古いブランチのビルドは 2 ページ目以降へ押し出される。
+# ブランチごとの「最新の 1 つ」はページを跨いで判定する。
+t "q_dev reads every page of the release list"
+python3 - "$WORK/page1.json" "$WORK/page2.json" <<'PY'
+import json, sys
+def dev(tag, branch, sha, url):
+    return {"tag_name": tag, "name": "Dev: %s (%s)" % (branch, sha), "target_commitish": sha + "000",
+            "body": "channel=dev\nbranch=%s\n" % branch,
+            "assets": [{"name": "min-nano_structure.vwlibrary.zip", "browser_download_url": url}]}
+page1 = [dev("dev-feature-x-12-aaa1111", "feature/x", "aaa1111", "https://example.test/dl/x.zip")]
+page1 += [{"tag_name": "0.0.0-%07x" % i, "name": "Stable", "target_commitish": "%07x" % i, "assets": []}
+          for i in range(99)]
+page2 = [dev("dev-feature-x-12-0011111", "feature/x", "0011111", "https://example.test/dl/x-old.zip"),
+         dev("dev-feature-w-9-eee5555", "feature/w", "eee5555", "https://example.test/dl/w.zip")]
+json.dump(page1, open(sys.argv[1], "w"))
+json.dump(page2, open(sys.argv[2], "w"))
+PY
+out="$(VW_TEST_RELEASES_JSON="$WORK/page1.json" VW_TEST_RELEASES_PAGE2_JSON="$WORK/page2.json" \
+	VW_TEST_INSTALLED=run1234 RUN q_dev)"
+check_contains "$out" "https://example.test/dl/x.zip" "the newest feature/x build on page 1"
+check_contains "$out" $'build\teee5555\tDev: feature/w (eee5555)\thttps://example.test/dl/w.zip\tfeature/w' \
+	"a branch whose builds are only on page 2 is listed"
+check_not_contains "$out" "x-old.zip" "an older build on page 2 does not repeat feature/x"
 
 t "q_dev leaves installed-branch empty when the stamp cannot be read"
 out="$(VW_TEST_INSTALLED=run1234 RUN q_dev)"

@@ -135,6 +135,8 @@ $script:FakeApiFail = $false
 $script:FakeApiReason = ''
 $script:FakeStableJson = $null
 $script:FakeReleasesJson = $null
+# 2 ページ目（無ければ空の一覧）。
+$script:FakeReleasesPage2Json = '[]'
 $script:FakeDownloadZip = $null
 $script:FakeDownloadFail = $false
 
@@ -142,6 +144,7 @@ function Invoke-GH([string] $subpath) {
     if ($script:FakeApiFail) { $script:ApiError = $script:FakeApiReason; throw 'offline' }
     $script:ApiError = ''
     if ($subpath -eq 'releases/latest') { return ($script:FakeStableJson | ConvertFrom-Json) }
+    if ($subpath -like 'releases*&page=2') { return ($script:FakeReleasesPage2Json | ConvertFrom-Json) }
     if ($subpath -like 'releases*') { return ($script:FakeReleasesJson | ConvertFrom-Json) }
     throw "unexpected subpath: $subpath"
 }
@@ -302,6 +305,34 @@ CheckNotContains $out 'x-old.zip' 'the older prerelease of feature/x is not list
 CheckNotContains $out 'old.zip' 'the old rolling dev-<branch> tag is not a dev build'
 CheckNotContains $out 'feature/z' 'asset-less dev build is skipped'
 CheckNotContains $out ("build`tzzz9999") 'the stable (non dev-*) release is skipped'
+
+# **一覧は 1 ページ（100 件）で止めない**（macOS 側の q_dev と同じ）。ブランチごとの
+# 「最新の 1 つ」はページを跨いで判定する。
+T 'Invoke-QDev reads every page of the release list'
+$saved = $script:FakeReleasesJson
+function New-DevRelease([string] $tag, [string] $branch, [string] $sha, [string] $url) {
+    return [pscustomobject]@{
+        tag_name = $tag; name = "Dev: $branch ($sha)"; target_commitish = "${sha}000"
+        body = "channel=dev`nbranch=$branch`n"
+        assets = @([pscustomobject]@{ name = 'min-nano_structure.vlb.zip'; browser_download_url = $url })
+    }
+}
+$page1 = @(New-DevRelease 'dev-feature-x-12-aaa1111' 'feature/x' 'aaa1111' 'https://example.test/dl/x.zip')
+for ($i = 0; $i -lt 99; $i++) {
+    $page1 += [pscustomobject]@{ tag_name = ('0.0.0-{0:x7}' -f $i); name = 'Stable'; target_commitish = ('{0:x7}' -f $i); assets = @() }
+}
+$page2 = @(
+    (New-DevRelease 'dev-feature-x-12-0011111' 'feature/x' '0011111' 'https://example.test/dl/x-old.zip'),
+    (New-DevRelease 'dev-feature-w-9-eee5555' 'feature/w' 'eee5555' 'https://example.test/dl/w.zip'))
+$script:FakeReleasesJson = ConvertTo-Json -InputObject $page1 -Depth 5
+$script:FakeReleasesPage2Json = ConvertTo-Json -InputObject $page2 -Depth 5
+$out = AsText (Invoke-QDev)
+CheckContains $out 'https://example.test/dl/x.zip' 'the newest feature/x build on page 1'
+CheckContains $out ("build`teee5555`tDev: feature/w (eee5555)`thttps://example.test/dl/w.zip`tfeature/w") `
+    'a branch whose builds are only on page 2 is listed'
+CheckNotContains $out 'x-old.zip' 'an older build on page 2 does not repeat feature/x'
+$script:FakeReleasesJson = $saved
+$script:FakeReleasesPage2Json = '[]'
 
 T 'Invoke-QDev emits an error line when the API is unreachable'
 $script:FakeApiFail = $true

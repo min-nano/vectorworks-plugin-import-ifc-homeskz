@@ -279,7 +279,7 @@ release_branch() { # file, index-prefix -> branch name or ""
 # ものが最新である。ブランチはリリース本文の branch= で見分け、無ければ表示名
 # （"Dev: <branch> (<sha>)"）から取り出す。
 dev_builds() { # file
-	local f="$1" i=0 tag name commit url branch key seen=$'\n'
+	local f="$1" i=0 tag name commit url branch key
 	# scripts/dev-tag.sh の形だけを開発版ビルドとする（以前の転がりタグ dev-<branch> は、
 	# 別の名前の開発版プラグイン min-nano_structureDev を配っていたので入れない）。
 	local pattern='^dev-(.*-)?[0-9]+-[0-9a-f]{7}$'
@@ -297,14 +297,44 @@ dev_builds() { # file
 				key="$branch"
 				[ -n "$key" ] || key="$(printf '%s' "$name" | sed -n 's/^Dev: \(.*\) ([0-9a-f]*)$/\1/p')"
 				[ -n "$key" ] || key="$tag"
-				if [ -n "$url" ] && [[ "$seen" != *$'\n'"$key"$'\n'* ]]; then
-					seen="${seen}${key}"$'\n'
+				if [ -n "$url" ] && [[ "$VW_DEV_SEEN" != *$'\n'"$key"$'\n'* ]]; then
+					VW_DEV_SEEN="${VW_DEV_SEEN}${key}"$'\n'
 					printf '%s\t%s\t%s\t%s\t%s\n' "$tag" "$commit" "$name" "$url" "$branch"
 				fi
 				;;
 		esac
 		i=$((i + 1))
 	done
+}
+
+# dev_build_list: リリースの一覧を**全ページ**読み、dev_builds の行を out-file へ書く。
+# 取れたら 0、最初のページが取れなかったら 1（理由は VW_API_ERROR）。
+# **1 ページ（100 件）で止めない。** main への push ごとに 0.0.0-<短い sha> のリリースが、PR への
+# push ごとにプレリリースが増えて消えないので、100 件では古いブランチのビルドが一覧から落ちる。
+# ブランチごとの「最初に現れたもの」（dev_builds）はページを跨いで判定する（VW_DEV_SEEN）。
+# 上限は VW_DEV_RELEASE_PAGES ページ（API の回数を限る）で、2 ページ目以降が取れなければそこまでで返す。
+VW_DEV_SEEN=""
+VW_DEV_RELEASE_PAGES=10
+dev_build_list() { # out-file
+	local out="$1" page=1 f
+	: >"$out"
+	VW_DEV_SEEN=$'\n'
+	while [ "$page" -le "$VW_DEV_RELEASE_PAGES" ]; do
+		if ! api_get "releases?per_page=100&page=${page}"; then
+			[ "$page" -eq 1 ] && return 1
+			return 0
+		fi
+		f="$VW_API_FILE"
+		dev_builds "$f" >>"$out"
+		# 100 件に満たないページが最後のページ。
+		if [ -z "$(jval "$f" "99.tag_name")" ]; then
+			rm -f "$f"
+			return 0
+		fi
+		rm -f "$f"
+		page=$((page + 1))
+	done
+	return 0
 }
 
 # find_asset_url: walk an assets array and return the browser_download_url of the
@@ -560,17 +590,17 @@ update_stable() {
 }
 
 update_dev() {
-	api_get "releases?per_page=100" \
-		|| die "$(api_error "リリース一覧を取得できませんでした。")"
-	local f="$VW_API_FILE"
+	local f; f="$(mktemp)"
+	dev_build_list "$f" \
+		|| { rm -f "$f"; die "$(api_error "リリース一覧を取得できませんでした。")"; }
 
-	# Collect the newest prerelease of each branch (dev_builds).
+	# Collect the newest prerelease of each branch (dev_build_list).
 	local names=() tags=() commits=() urls=()
 	local tag name commit url branch
 	while IFS=$'\t' read -r tag commit name url branch; do
 		[ -n "$tag" ] || continue
 		names+=("$name"); tags+=("$tag"); commits+=("$commit"); urls+=("$url")
-	done < <(dev_builds "$f")
+	done <"$f"
 	rm -f "$f"
 
 	[ "${#tags[@]}" -gt 0 ] || die "開発版ビルド (dev-*) がまだありません。対象ブランチを push してビルドを走らせてください。"
@@ -642,9 +672,9 @@ q_stable() {
 # branch は空のことがある（リリース本文に branch= が無い古いリリース）。プラグイン側の
 # パーサはこの列が無い出力も読める（src/UpdaterParse.h の ParseDevBuilds）。
 q_dev() {
-	api_get "releases?per_page=100" \
-		|| { echo "error=$(api_error "リリース一覧を取得できませんでした。")"; return 0; }
-	local f="$VW_API_FILE"
+	local f; f="$(mktemp)"
+	dev_build_list "$f" \
+		|| { rm -f "$f"; echo "error=$(api_error "リリース一覧を取得できませんでした。")"; return 0; }
 	local bundle; bundle="$(installed_bundle min-nano_structure)"
 	echo "installed=$(installed_commit "$bundle")"
 	echo "installed-branch=$(installed_branch "$bundle")"
@@ -653,7 +683,7 @@ q_dev() {
 	while IFS=$'\t' read -r tag commit name url branch; do
 		[ -n "$tag" ] || continue
 		printf 'build\t%s\t%s\t%s\t%s\n' "${commit:0:7}" "$name" "$url" "$branch"
-	done < <(dev_builds "$f")
+	done <"$f"
 	rm -f "$f"
 }
 

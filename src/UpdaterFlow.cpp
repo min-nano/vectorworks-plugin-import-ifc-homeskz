@@ -247,6 +247,8 @@ namespace HomeskzIfcImport
 
 		// どのビルドをインストールするか。Manual は選ばせ、Silent は同じブランチのものだけを選ぶ。
 		DevBuild pick;
+		// 選んだのが本番のリリースか（Manual の選択肢の末尾。下記）。
+		bool pickedRelease = false;
 		if (kind != UpdateCheckKind::Manual)
 		{
 			// **取り込みに付随する確認ではブランチ選択を出さない。** ここで選ぶのは「いま
@@ -267,20 +269,42 @@ namespace HomeskzIfcImport
 		}
 		else
 		{
+			// **本番のリリースへ戻る道を末尾に並べる。** 本番と開発版は同じフォルダへ入り、
+			// 開発版の殻はこの流れしか持たないので、ここに無ければ開発版を入れた人は本番へ
+			// 戻れない（PR が閉じてそのプレリリースが消えた後も開発版のまま残る）。取得できない
+			// ときは並べない（開発版の選択はそのまま続けられる）。
+			DevBuild release;
+			{
+				std::string stableOut;
+				if (host.RunScript({"q-stable"}, stableOut))
+				{
+					StableStatus const st = EvaluateStable(stableOut);
+					if (!st.latest.empty() && !st.url.empty() && st.latest != current.commit)
+					{
+						release.commit = st.latest;
+						release.name = std::string(kStableDisplayName) + "（リリース版）";
+						release.url = st.url;
+					}
+				}
+			}
+			std::vector<DevBuild> choices = others;
+			if (!release.url.empty())
+				choices.push_back(release);
+
 			// Nothing to choose between: no prereleases exist, or the only one is
 			// the running build itself. **メニューから明示的に呼ばれている**ので、
 			// 起動時に自動で実行していた頃と違って何も表示せずに終えることはできない。
-			if (others.empty())
+			if (choices.empty())
 			{
 				host.Inform("ほかに選べる開発版ビルドはありません。", CurrentDevLabel(current));
 				return true;
 			}
 
 			// One drop-down listing everything: entry 0 is the installed build,
-			// entries 1.. are the other branches' prereleases.
+			// entries 1.. are the other branches' prereleases, then the release.
 			std::vector<std::string> items;
 			items.push_back(CurrentDevLabel(current) + " ― インストール済み");
-			for (const DevBuild& b : others)
+			for (const DevBuild& b : choices)
 				items.push_back(DevBuildLabel(b) + "  (" + b.commit + ")");
 
 			int const sel = host.PickBuild(items, /*initialSel*/ 0);
@@ -289,7 +313,7 @@ namespace HomeskzIfcImport
 
 			// Map the selection back to a candidate (entry 0 or an out-of-range
 			// value both mean "keep the installed build"). See ResolveDevSelection.
-			int const idx = ResolveDevSelection(static_cast<short>(sel), others.size());
+			int const idx = ResolveDevSelection(static_cast<short>(sel), choices.size());
 			if (idx < 0)
 			{
 				// **選んだ結末は必ず返す。** 「現在のまま」を選んだときに何も表示せずに閉じると、
@@ -299,7 +323,8 @@ namespace HomeskzIfcImport
 				host.Inform("開発版ビルドはそのままです。", CurrentDevLabel(current));
 				return true;
 			}
-			pick = others[static_cast<std::size_t>(idx)];
+			pick = choices[static_cast<std::size_t>(idx)];
+			pickedRelease = !release.url.empty() && static_cast<std::size_t>(idx) == others.size();
 		}
 
 		// A different build was chosen: install it, then offer the restart that
@@ -307,9 +332,15 @@ namespace HomeskzIfcImport
 		std::string err;
 		std::string installedShellId;
 		if (Install(host, pick.url, kPluginName, installedShellId, err))
+		{
+			if (pickedRelease)
+				return FinishInstall(host,
+									 std::string(kStableDisplayName) + "をインストールしました。",
+									 "build: " + pick.commit, runningShellId, installedShellId);
 			return FinishInstall(host, "開発版ビルドをインストールしました。",
 								 "branch: " + DevBuildLabel(pick) + "\ncommit: " + pick.commit,
 								 runningShellId, installedShellId);
+		}
 
 		// **インストールできなかった。** 取り込みへは進ませない（インストールすると答えた人は
 		// 新しいビルドで取り込むつもりでいる）。

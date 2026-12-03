@@ -646,6 +646,12 @@ if(VW_BUILD_PLUGIN)
 		if(ARG_DEV)
 			target_compile_definitions(${target} PRIVATE VW_DEV_BUILD=1)
 			target_compile_definitions(${payload_target} PRIVATE VW_DEV_BUILD=1)
+			# **dev の殻は同じソースでも別の殻とする。** VW_DEV_BUILD で更新の流れなどが
+			# 変わるので、stable と dev を入れ替えたときは再起動が要る。両者は同じフォルダへ入る
+			# ので、殻の ID が同じだと本体だけを入れ替えて済ませてしまう（src/UpdaterParse.h の
+			# NeedsRestartAfterInstall）。以降のこの関数の中の VW_SHELL_ID はこの値になる。
+			string(SHA256 vw_dev_shell_digest "${VW_SHELL_ID}:dev")
+			string(SUBSTRING "${vw_dev_shell_digest}" 0 12 VW_SHELL_ID)
 		endif()
 
 		if(APPLE)

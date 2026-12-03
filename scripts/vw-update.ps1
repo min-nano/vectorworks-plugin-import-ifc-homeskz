@@ -449,6 +449,27 @@ function Get-DevBuildList($rels) {
     return , $builds
 }
 
+# Get-ReleaseList: リリースの一覧を**全ページ**返す（macOS 側の scripts/vw-update.sh の
+# dev_build_list と同じ）。1 ページ（100 件）で止めると、main への push ごとのリリースと PR への
+# push ごとのプレリリースが増えて、古いブランチのビルドが一覧から落ちる。上限は
+# 10 ページ（API の回数を限る）。最初のページが取れなければ Invoke-GH の例外をそのまま投げ、
+# 2 ページ目以降が取れなければそこまでを返す。
+function Get-ReleaseList {
+    $pages = 10
+    $all = @()
+    for ($page = 1; $page -le $pages; $page++) {
+        try { $rels = @(Invoke-GH "releases?per_page=100&page=$page") }
+        catch {
+            if ($page -eq 1) { throw }
+            break
+        }
+        $all += $rels
+        # 100 件に満たないページが最後のページ。
+        if ($rels.Count -lt 100) { break }
+    }
+    return , $all
+}
+
 function Invoke-QStable {
     try { $rel = Invoke-GH 'releases/latest' }
     catch { Write-Output ('error=' + (Get-ApiError '最新のリリースを取得できませんでした。')); return }
@@ -463,7 +484,7 @@ function Invoke-QStable {
 }
 
 function Invoke-QDev {
-    try { $rels = Invoke-GH 'releases?per_page=100' }
+    try { $rels = Get-ReleaseList }
     catch { Write-Output ('error=' + (Get-ApiError 'リリース一覧を取得できませんでした。')); return }
 
     Write-Output ("installed=" + (Get-InstalledCommit 'min-nano_structure'))
@@ -522,7 +543,7 @@ function Invoke-Stable {
 }
 
 function Invoke-Dev {
-    try { $rels = Invoke-GH 'releases?per_page=100' }
+    try { $rels = Get-ReleaseList }
     catch { Write-Host ('エラー: ' + (Get-ApiError 'リリース一覧を取得できませんでした。')) -ForegroundColor Red; return }
 
     $builds = Get-DevBuildList $rels
