@@ -197,12 +197,6 @@ namespace HomeskzIfcImport
 		// 返す情報はもう無い（src/draw/ImportCommand.h）。
 		bool runImport(std::string& error);
 
-		// **MCP ブリッジの受け付けを 1 回**（M30。src/draw/McpBridge.h）。待たずに戻る。
-		// shellReport は殻が済ませた要求の結末（無ければ空。PayloadAbi.h の
-		// VwPayloadMcpServeFn）。out にはパレットに表示する状態の JSON が入る（本体が返した
-		// 文字列は**ここで複製する**）。呼べなかったときだけ false。
-		bool mcpServe(const std::string& shellReport, std::string& out, std::string& error);
-
 		// PIO のリセット（再描画）を本体に行わせる。outEvent には EObjectEvent の値が入る。
 		bool recalculate(unsigned int kind, void* objectHandle, int& outEvent, std::string& error);
 
@@ -218,7 +212,6 @@ namespace HomeskzIfcImport
 		std::string fBranch;
 		PayloadStamp fStamp;
 		VwPayloadRunImportFn fImportFn = nullptr;
-		VwPayloadMcpServeFn fMcpServeFn = nullptr;
 		VwPayloadRecalculateFn fRecalcFn = nullptr;
 		VwPayloadShutdownFn fShutdownFn = nullptr;
 		bool fLoaded = false;

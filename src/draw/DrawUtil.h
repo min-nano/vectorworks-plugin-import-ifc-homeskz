@@ -226,6 +226,18 @@ namespace HomeskzIfcImport::draw
 	// （M12 の記号 PIO で実機確認）。
 	void PrepareCustomObjectDefinition(const char* universalName);
 
+	// パス＋プロファイルからパス型の PIO を生成する（`ISDK::CreateCustomObjectPath`）。生成でき
+	// なければ nil。`doRegen` は生成した時点で再計算させるか。**Vectorworks 2025 向けの
+	// ビルドでは `doRegen` を渡せない**（無視され、生成した時点で SDK の既定どおり再計算される）。
+	//
+	// 理由: 2025 の SDK の `CreateCustomObjectPath` は `(name, pathHand, profileGroupHand)` の
+	// 3 引数で、`doRegen` の引数は 2026 の SDK で追加された（CI の build-mac (VW 2025) の
+	// コンパイルエラーが示した 2025 の宣言による）。版による違いをここ 1 か所に閉じ込める。
+	// 2025 では構造材 PIO が「生成時」と「この後の ResetObject」で 2 回再計算されるので、
+	// 2026 より取り込みに時間がかかる（draw/StructuralMember の doRegen=false の理由）。
+	MCObjectHandle CreatePathCustomObject(const TXString& universalName, MCObjectHandle path,
+										  MCObjectHandle profile, bool doRegen);
+
 	// PIO がいま持っているプロファイルグループ（データタグのタグレイアウト・レベル基準線の
 	// マーカーレイアウト）。無ければ nil。**2 つの取得経路を両方確認する**——VW2020 で
 	// 「プロファイルグループは aux コンテナに持つ」経路が追加されており
@@ -578,17 +590,6 @@ namespace HomeskzIfcImport::draw
 			return !fExistingLayers.empty();
 		}
 
-		// 取り込み前から在ったレイヤの名前（登場順に重複なし）。
-		//
-		// **真偽 1 つでは足りない。** 図面のテンプレートに「共通」等が最初から在れば、
-		// これは空にならない——「戻し忘れ」と「もともと在った」を真偽では区別できない
-		// （実機の指摘。docs/DEV-NOTES.md M23「基準は 1 周目に採る」）。実機テストの報告は
-		// この枚数を出し、周どうしの比較は報告を読む側が行う（M43）。
-		const std::vector<std::string>& existingLayers() const
-		{
-			return fExistingLayers;
-		}
-
 	private:
 		// 記録の実体はスコープが持ち、下の 2 つの自由関数が「いま開いているスコープ」を
 		// 通して書き込む（要素側の draw モジュールはスコープを持ち回らずに済む。
@@ -623,8 +624,8 @@ namespace HomeskzIfcImport::draw
 	// 取り込み前から在ったレイヤへ描画したことを記録する（取り消しが部分的になる）。
 	// レイヤを用意するヘルパー（PrepareLayer / ActivateExistingLayer / PrepareSheetLayer）が
 	// 自身で呼ぶので、要素側は意識しなくてよい。
-	// **名前も一緒に渡す**——取り込み前から在ったレイヤを名前で数えるため
-	// （ImportUndoScope::existingLayers。同じ名前のレイヤを二重に数えない）。
+	// **名前も一緒に渡す**——取り込み前から在ったレイヤを名前で記録するため
+	// （同じ名前のレイヤを二重に記録しない）。
 	void NoteExistingLayerUsed(MCObjectHandle layer, const std::string& name);
 
 	// **SDK に渡して消費させる下ごしらえのオブジェクト**（PIO のパス・プロファイル等）を

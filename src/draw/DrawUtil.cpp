@@ -359,6 +359,18 @@ namespace HomeskzIfcImport::draw
 		gSDK->DefineCustomObject(TXString(universalName), kCustomObjectPrefNever);
 	}
 
+	MCObjectHandle CreatePathCustomObject(const TXString& universalName, MCObjectHandle path,
+										  MCObjectHandle profile, bool doRegen)
+	{
+#if VW_TARGET_VERSION >= 2026
+		return gSDK->CreateCustomObjectPath(universalName, path, profile, doRegen);
+#else
+		// 2025 の SDK には doRegen の引数が無い（DrawUtil.h の宣言のコメント）。
+		(void)doRegen;
+		return gSDK->CreateCustomObjectPath(universalName, path, profile);
+#endif
+	}
+
 	MCObjectHandle HeldProfileGroup(MCObjectHandle pio)
 	{
 		if (pio == nil)

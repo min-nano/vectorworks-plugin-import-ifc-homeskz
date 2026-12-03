@@ -39,7 +39,7 @@
 //	3D（帯・面）は高さが要るのでそこだけ省略する。書き込む側（draw/ShearWall）も同じ考え方で、
 //	1 つ書き込めなかったパラメータのために残り全部とリセットを省略しない。
 //
-//	【診断】dev ビルド（と HOMESKZ_IFC_TRACE 指定時）は、PIO が実際に持っている
+//	【診断】取り込みの最中（診断ログが開いている間）は、PIO が実際に持っている
 //	パラメータの一覧と、読めた内法・高さを診断ログへ書く（core/Trace）。パラメータが
 //	登録されていなければ setter も getter も失敗を返さずに何もしないので、症状からは
 //	「解析が値を出していない」のか「PIO に届いていない」のか区別できない——一覧を
@@ -159,7 +159,7 @@ namespace HomeskzIfcImport
 	//
 	// ★**用紙 mm で持てるのはシンボルが用紙基準（縮尺無視）だから。** 用紙基準の
 	// 大きさは「この図形 × そのレイヤの縮尺」で決まるので、耐力壁レイヤの縮尺を伏図の
-	// 縮尺へ揃える必要がある（draw/ShearWall の applyShearWallLayerScale）。
+	// 縮尺へ揃える必要がある（draw/Sheet の applyPlanLayerScale）。
 	constexpr double kShearMarkTriangleLength = 6.0; // 壁と平行な脚（＝斜辺の水平投影）
 	constexpr double kShearMarkTriangleHeight = 3.0; // 壁に直交する脚（＝直角を立てる側）
 	constexpr double kShearMarkCircleDiameter = 3.0;

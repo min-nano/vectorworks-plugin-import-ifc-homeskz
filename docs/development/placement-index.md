@@ -29,13 +29,10 @@
 | 取り込み設定（役割の表 `core::symbolRoles()`・図面枠のスタイル `core::ImportOptions::titleBlock` → `core::Document::titleBlockStyle`・寸法規格 `core::ImportOptions::dimension` → `core::Document::dimensionStandard`・軸組図から除外する通り `core::ImportOptions::skippedSections` → `parse::dropSkippedSections`・垂木の断面 `core::ImportOptions::rafterWidth` / `rafterHeight`（既定 `core::kDefaultRafterWidth` / `kDefaultRafterHeight`、文字との相互変換 `core::parseRafterSize` / `formatRafterSize`）） | `core/ImportOptions` |
 | 基準からの差の表記（`signedMillimetreText`。符号付き・3 桁ごとのコンマ。伏図レベルの高さとデータタグの高さの注記が共有）・伏図レベルの段数の表記（`planLevelStepText` / `parsePlanLevelStepText`。"±0" / "-1" / "+0.5"）・標準でない伏図レベルのレベル種別の印（`planLevelTag` / `stripPlanLevelTag`。"横架材天端(-1)" の "(-1)" を付ける・除く）・伏図のタイトルの高さの表記（`planLevelHeightText`） | `core/Document.h` |
 | 伏図のまとめ方（`core::PlanLevelKey`・`ImportOptions::mergedPlanLevels`）・設定ダイアログへ運ぶ候補（`core::PlanLevelChoice`） | `core/ImportOptions.h` |
-| まだ決めていない設定の初期値（図面にあるものから組む既定 `core::presetImportOptions`・寸法規格の既定の選び方 `core::defaultDimensionStandardIndex`。設定ダイアログの初期値と MCP の実機テストの周が共有する。M40） | `core/ImportOptions` |
+| まだ決めていない設定の初期値（図面にあるものから組む既定 `core::presetImportOptions`・寸法規格の既定の選び方 `core::defaultDimensionStandardIndex`。設定ダイアログの初期値とダイアログを出さない取り込みの既定が共有する。M40） | `core/ImportOptions` |
 | 進捗の整形と配分の計算・診断ログのフェーズの行（`beginPhase`） | `core/Progress` |
-| 実機テストが保存した図面の記録・`vw_run_test` の `settings` の当て方（`applyTestSettings`。M43）・報告の置き場所（`testReportPathFor`）・保存せずに閉じてよい図面か（`isOwnedTestDocument`。閉じる相手を絞る唯一の安全弁） | `core/FeedbackSession` |
-| 実機テストの一時ファイルの置き場（`prepareBranchScratch`）・PR が閉じたブランチの片付け（`removeScratchDir` が唯一の削除口） | `core/FeedbackScratch` |
-| ブランチの PR が開いているか（`vw-update` の `q-pr-state`） | `scripts/vw-update.{sh,ps1}` |
-| MCP ブリッジの受け渡しの作法（要求／応答の形・スプールのファイル名・原子的な書き方・id の綴り検査） | `core/Bridge.h` |
-| 最小 JSON（MCP ブリッジ専用） | `core/Json` |
+| JSON で渡された取り込み設定の当て方（`applyImportSettings`。役割は表示名で指す。M43 の `applyTestSettings` を M45 で移した） | `core/ImportSettings` |
+| 最小 JSON | `core/Json` |
 
 **`parse/`**
 
@@ -61,8 +58,7 @@
 | 寸法の測点のまとめ方（`mergeStops` / `unionStops`。許容 `kDimensionMergeTol`）・通り芯の位置（`gridStops`）・レベル記号の表示名 | `parse/Dimension` |
 | 軸組図の図番の一意化（`uniqueSectionNumbers`） | `parse/Section` |
 | 要素の一覧（表示名・助数詞・命令数・描画できた数。`kElements`）・完了／エラーの文言（`importOutcome` 等） | `parse/Summary` |
-| 描画側の注意・記録の長い行の折り返し（`foldRecordLines`。診断ログの結果と実機テストの報告が共有） | `parse/Summary` |
-| 実機テストの結末の文言（`formatTestRoundResult`）・報告の本文（内訳・前の周との差分・図面の状態・診断ログの切り詰め `keepTail`） | `parse/Feedback` |
+| 描画側の注意・記録の長い行の折り返し（`foldRecordLines`。診断ログの結果） | `parse/Summary` |
 
 **`draw/`**
 
@@ -72,7 +68,7 @@
 | 注釈（寸法・データタグ・レベル基準線）のクラス名 `kDimensionClass`・PIO のプロファイルグループの取り出し（`HeldProfileGroup`。直接と aux の両方を参照する）・文字列のオブジェクト変数（`SetTextVariable`）・寸法規格の一覧と文字スタイル（`DimensionStandards` / `DimensionStandardTextStyle`） | `draw/DrawUtil` |
 | SDK へ渡す数値の列挙（`LayerKind` / `LayerVisibility` / `ClassVisibility` / `ObjectNodeType` / `ObjectVariable` / `StoryBoundSlot`。生の short に名前を付ける唯一の場所）・高さ基準の変換（`StoryBoundData`） | `draw/DrawUtil` |
 | オブジェクト変数の書き込み（`SetBooleanVariable` / `SetRealVariable` / `SetPointVariable`）・クラス分けと属性の by-class 化（`SetClassWithAttributes`。構造材 PIO は生成する前に既定として設定する `ScopedCreationClass` ＋ `FinishCreatedWithClass`） | `draw/DrawUtil` |
-| PIO 定義の先出し（`PrepareCustomObjectDefinition`）・PIO のパラメータを読む口（`PioParamString`）・構造用途の述語（`StructuralUseOf`）・シンボル定義の有無（`HasSymbolDefinition`） | `draw/DrawUtil` |
+| PIO 定義の先出し（`PrepareCustomObjectDefinition`）・パス型の PIO の生成（`CreatePathCustomObject`。Vectorworks 2025 の SDK との引数の違いを吸収する）・PIO のパラメータを読む口（`PioParamString`）・構造用途の述語（`StructuralUseOf`）・シンボル定義の有無（`HasSymbolDefinition`） | `draw/DrawUtil` |
 | 描画ループの中止判定と歩進（`AdvanceProgress`）・診断の 1 文（`AppendCount`）・診断行の連結（`AppendLine`）・登場順の dedupe（`PushUnique`） | `draw/DrawUtil` |
 | 収まり判定の遊び（`kFitTol`。**遊びは緩める向きに加える**）・収まらなかった 1 枚目の実測の文言（`DescribeFitOverflow` / `DescribePaperSize`） | `draw/DrawUtil` |
 | シートレイヤの用意とビューポートの仕上げ・用紙と印刷可能領域の読み取り（`SheetPaperArea`）・測って動かす位置合わせ（`MeasureViewport` / `RefreshViewport` / `MoveViewportBy`）・断面の向きをビュー行列へ反映する（`CopySectionViewMatrix`。注釈のレベル基準線に高さを出す） | `draw/DrawUtil` |
@@ -87,10 +83,9 @@
 | ハイブリッドシンボルの配置（アンカーボルト・床束・火打・仕口・継手の 5 要素で共有） | `draw/Symbol` |
 | 進捗の見出し・バー配分（要素ごとのフェーズ） | `draw/ExecuteDocument` |
 | 結果ダイアログの器（短い本文＋折り畳んだログ欄） | `draw/ResultDialog` |
-| 診断ログの見出し・区切り・結果・例外（`trace::note`） | `draw/ImportRun`（ログへの書き出し口はここと `core/Progress` の 2 か所だけ。各要素で `trace::log` を呼ばず、記録は `core::DrawCounts` の diagnostics / notes へ返す。実機テストの周の準備の行も `runImportRound` へ渡してここで書く。例外は耐力壁 PIO のリセット `draw/ShearWallPio` だけ——[`CLAUDE.md`](../../CLAUDE.md)「重複を作らない置き場所」） |
+| 診断ログの見出し・区切り・結果・例外（`trace::note`） | `draw/ImportRun`（ログへの書き出し口はここと `core/Progress` の 2 か所だけ。各要素で `trace::log` を呼ばず、記録は `core::DrawCounts` の diagnostics / notes へ返す。入口が渡す準備の行（`prologue`）も `runImportRound` へ渡してここで書く。例外は耐力壁 PIO のリセット `draw/ShearWallPio` だけ——[`CLAUDE.md`](../../CLAUDE.md)「重複を作らない置き場所」） |
 | 検算と区間計測を dev ビルドだけにするスイッチ（`VW_DRAW_VERIFY` / `VW_DRAW_TIMING` と区間を刻む `VW_DRAW_TIME`。集計先は `core/DrawTiming` の `drawTiming()`） | `draw/Verify.h` |
 | 殻から借りた道具（同梱スクリプトの実行） | `draw/HostServices` |
-| MCP ブリッジの道具の表（`kTools`） | `draw/McpBridge.cpp` |
 
 **殻・`Extensions/`**
 
@@ -106,7 +101,7 @@
 | フィクスチャ一覧・近似比較・実 IFC の読み込みと命令セットの組み立てのキャッシュ（`fixture` / `fixtureDocument`）・全フィクスチャ走査（`forEachFixture`） | `tests/Fixtures.h` |
 | 合成 STEP テキストの組み立て（`StepText` と `num` / `ref` / `point3` / `makeStorey` 等） | `tests/StepText.h` |
 | 試験用屋根面と最小 IFC | `tests/RoofSample.h` |
-| 実機テストのテンプレート（MCP の `vw_run_test` の `template` に毎周渡す `.sta`。M40） | `tests/fixtures/Default.sta` |
+| 実機確認のテンプレート（取り込む図面を開く `.sta`。M40） | `tests/fixtures/Default_2025.sta`（Vectorworks 2025）・`tests/fixtures/Default_2026.sta`（2026） |
 | GitHub のトークン（キーチェーン／DPAPI の保存先・探索順・`gh` の探し場所）。`vw-update` が source する | `scripts/vw-token.{sh,ps1}` |
 | GitHub へのアクセスに失敗したときの理由の文面（HTTP の番号・curl の終了コード・API 制限といつ戻るか） | `vw-update` の `http_reason` / `curl_reason`（Windows は `Get-ApiFailureReason`）。呼び出し側は `api_error` で 1 行に添えるだけ |
 

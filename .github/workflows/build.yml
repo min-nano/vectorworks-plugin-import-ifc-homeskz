@@ -16,18 +16,48 @@ permissions:
 
 jobs:
   build-mac:
+    # 対象とする Vectorworks の版ごとに 1 本ずつ（行列）。2026 の行はチェック名を従来の
+    # "build-mac" のまま保ち、2025 の行は "build-mac (VW 2025)" になる。
+    name: build-mac${{ matrix.vw != '2026' && format(' (VW {0})', matrix.vw) || '' }}
+
     # Apple Silicon runner (macos-14 and macos-15 are arm64).
     runs-on: macos-15
 
+    # **Vectorworks 2025 向けのビルド**（docs/development/build.md「Vectorworks 2025 向けの
+    # ビルド」）。2025 の SDK でコンパイル・リンクできることを毎回確かめる。成果物は CI の
+    # artifact に上げるだけで、**リリースには載せない**——インストール済みのアップデータは
+    # 版を区別せずに 2026 用のアセットを取りに行くので、同じリリースに 2025 用を並べると
+    # 取り違えうる（版ごとのアセットの選び方を決めるまで公開しない）。
+    #
+    # 2025 の行が失敗しても 2026 の行は止めない（fail-fast: false）が、release は全行を
+    # needs で待つので、2025 でビルドできない変更はリリースもされない。
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - vw: "2026"
+            # Bump the "v" suffix to force a fresh SDK download (e.g. after
+            # Vectorworks publishes a new "latest" SDK).
+            sdk-cache-key: vw-sdk-2026-NNA-mac-v3
+            artifact: vwlibrary-zips
+            # 配布 zip の名前に足す版の印（2026 は付けない＝従来どおりの名前）。
+            zip-tag: ""
+          - vw: "2025"
+            sdk-cache-key: vw-sdk-2025-NNA-mac-v1
+            artifact: vwlibrary-zips-vw2025
+            zip-tag: "-vw2025"
+
     env:
-      # URL of the Vectorworks 2026 mac SDK (a ~140 MB zip, ~790 MB unpacked).
-      VW_SDK_URL: https://release.vectorworks.net/latest/Vectorworks/2026-NNA-eng-mac-SDK.zip
+      # URL of the Vectorworks mac SDK for this row (2026: a ~140 MB zip, ~790 MB
+      # unpacked).
+      VW_SDK_URL: https://release.vectorworks.net/latest/Vectorworks/${{ matrix.vw }}-NNA-eng-mac-SDK.zip
       # Where the trimmed SDK lives after the first download. This directory is
       # what gets cached, so we never download the zip more than once.
       VW_SDK_DIR: ${{ github.workspace }}/vw-sdk
-      # Bump the "v" suffix to force a fresh SDK download (e.g. after Vectorworks
-      # publishes a new "latest" SDK).
-      VW_SDK_CACHE_KEY: vw-sdk-2026-NNA-mac-v3
+      VW_SDK_CACHE_KEY: ${{ matrix.sdk-cache-key }}
+      # CMake に渡す対象の版（CMakeLists.txt の VW_TARGET_VERSION。macOS の最小 OS も決める）。
+      VW_TARGET_VERSION: ${{ matrix.vw }}
+      VW_ZIP_TAG: ${{ matrix.zip-tag }}
       # ccache speeds up repeat builds: unchanged translation units are served
       # from the object cache instead of recompiled (the SDK-heavy TUs behind the
       # PCH dominate the build). The dir is cached across runs. pch_defines +
@@ -77,16 +107,17 @@ jobs:
           key: ${{ env.VW_SDK_CACHE_KEY }}
 
       # Compiler-object cache, restored across runs. A rolling key (per-commit,
-      # falling back to the newest "ccache-mac-" cache) means each run saves an
-      # updated cache and starts from the most recent one, so only the TUs that
-      # actually changed since then recompile.
+      # falling back to the newest "ccache-mac-vw<version>-" cache) means each run
+      # saves an updated cache and starts from the most recent one, so only the TUs
+      # that actually changed since then recompile. 版を鍵に入れるのは、SDK の違う
+      # 行のキャッシュを引いても 1 つもヒットしないため（引くだけ無駄になる）。
       - name: Restore ccache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-mac-${{ github.sha }}
+          key: ccache-mac-vw${{ matrix.vw }}-${{ github.sha }}
           restore-keys: |
-            ccache-mac-
+            ccache-mac-vw${{ matrix.vw }}-
 
       # Download + trim on a cache miss, verify either way. The script decides
       # which it is by looking at $VW_SDK_DIR, so there is no cache-hit condition
@@ -107,6 +138,7 @@ jobs:
             -DVW_BUILD_VERSION="${BUILD_SHA:0:7}" \
             -DVW_BUILD_BRANCH="$VW_BUILD_BRANCH" \
             -DVW_BUILD_CHANNEL="$VW_BUILD_CHANNEL" \
+            -DVW_TARGET_VERSION="$VW_TARGET_VERSION" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache \
@@ -194,14 +226,10 @@ jobs:
           # 「前の版を、その版自身の知識で取り除く」ために使う（scripts/vw-uninstall.sh）。
           cp scripts/vw-install.sh scripts/vw-uninstall.sh "stage/$name/"
           chmod +x "stage/$name/vw-install.sh" "stage/$name/vw-uninstall.sh"
-          # **MCP サーバも一緒に配る。** MCP ブリッジ（開発版のパレット）の相手側。開発では
-          # リポジトリの .mcp.json がリポジトリ内のものを使うが、リポジトリを持たない機械
-          # からも登録できるようインストール先にも置く（README「MCP ブリッジ」）。依存の
-          # 無い 1 ファイルなので、インストーラは他のものと同じくそのまま置く。
-          cp scripts/mcp/vw-mcp-server.py "stage/$name/"
-          ( cd "stage/$name" && zip -qry "$GITHUB_WORKSPACE/dist/$name.vwlibrary.zip" \
-              "$name.vwlibrary" "$name.vwpayload" vw-install.sh vw-uninstall.sh \
-              vw-mcp-server.py )
+          # zip の名前にだけ版の印（VW_ZIP_TAG。2025 なら "-vw2025"）を足す。中のバンドル名は
+          # どの版でも同じ（インストール先が版ごとの Plug-Ins なので衝突しない）。
+          ( cd "stage/$name" && zip -qry "$GITHUB_WORKSPACE/dist/$name${VW_ZIP_TAG:-}.vwlibrary.zip" \
+              "$name.vwlibrary" "$name.vwpayload" vw-install.sh vw-uninstall.sh )
           # 同じものをリリースのアセットとしても出す（手動インストール／アンインストールの
           # 入口。README「インストール」）。
           cp scripts/vw-install.sh scripts/vw-uninstall.sh dist/
@@ -210,7 +238,8 @@ jobs:
       - name: Upload plug-in artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vwlibrary-zips
+          # release がダウンロードするのは 2026 の行の "vwlibrary-zips" だけ。
+          name: ${{ matrix.artifact }}
           path: dist
 
   # ---------------------------------------------------------------------------
@@ -222,16 +251,34 @@ jobs:
   # releases is deferred to the separate "release" job, which runs once all four
   # have finished — this job just produces and uploads its artifacts.
   build-windows:
+    # 版ごとの行列（理由・チェック名・リリースに載せないことは build-mac のコメント参照）。
+    name: build-windows${{ matrix.vw != '2026' && format(' (VW {0})', matrix.vw) || '' }}
+
     runs-on: windows-latest
 
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - vw: "2026"
+            # Bump the "v" suffix to force a fresh SDK download.
+            sdk-cache-key: vw-sdk-2026-NNA-win-v1
+            artifact: vlb-zips
+            zip-tag: ""
+          - vw: "2025"
+            sdk-cache-key: vw-sdk-2025-NNA-win-v1
+            artifact: vlb-zips-vw2025
+            zip-tag: "-vw2025"
+
     env:
-      # URL of the Vectorworks 2026 win SDK (mirrors the mac SDK URL naming).
-      VW_SDK_URL: https://release.vectorworks.net/latest/Vectorworks/2026-NNA-eng-win-SDK.zip
+      # URL of the Vectorworks win SDK for this row (mirrors the mac SDK URL naming).
+      VW_SDK_URL: https://release.vectorworks.net/latest/Vectorworks/${{ matrix.vw }}-NNA-eng-win-SDK.zip
       # Where the trimmed SDK lives after the first download (this is what gets
       # cached, so the large zip is never downloaded more than once).
       VW_SDK_DIR: ${{ github.workspace }}/vw-sdk-win
-      # Bump the "v" suffix to force a fresh SDK download.
-      VW_SDK_CACHE_KEY: vw-sdk-2026-NNA-win-v1
+      VW_SDK_CACHE_KEY: ${{ matrix.sdk-cache-key }}
+      VW_TARGET_VERSION: ${{ matrix.vw }}
+      VW_ZIP_TAG: ${{ matrix.zip-tag }}
 
       # ビルド対象の解決は macOS ジョブと同じ（理由と各式の意味はそちらのコメント参照）。
       BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -267,7 +314,8 @@ jobs:
             -DVW_SDK_DIR="$VW_SDK_DIR" \
             -DVW_BUILD_VERSION="${BUILD_SHA:0:7}" \
             -DVW_BUILD_BRANCH="$VW_BUILD_BRANCH" \
-            -DVW_BUILD_CHANNEL="$VW_BUILD_CHANNEL"
+            -DVW_BUILD_CHANNEL="$VW_BUILD_CHANNEL" \
+            -DVW_TARGET_VERSION="$VW_TARGET_VERSION"
 
       - name: Build
         # Builds only the channel this run publishes (VW_BUILD_CHANNEL). --parallel
@@ -333,12 +381,10 @@ jobs:
             # （scripts/vw-token.ps1）。片方だけ配ると認証が無効になる。
             "build/Release/vw-token.ps1",
             "scripts/vw-install.ps1",
-            "scripts/vw-uninstall.ps1",
-            # **MCP サーバ**（MCP ブリッジ（パレット）の相手側）。依存の無い
-            # 1 ファイルなので、インストーラが他のものと同じくそのまま置く。
-            "scripts/mcp/vw-mcp-server.py"
+            "scripts/vw-uninstall.ps1"
           ) | Where-Object { Test-Path $_ }
-          Compress-Archive -Path $files -DestinationPath "dist/$name.vlb.zip" -Force
+          # zip の名前にだけ版の印（VW_ZIP_TAG）を足す（build-mac の Package bundle と同じ）。
+          Compress-Archive -Path $files -DestinationPath "dist/$name$($env:VW_ZIP_TAG).vlb.zip" -Force
           # 同じものをリリースのアセットとしても出す（手動インストール／アンインストールの
           # 入口。README「インストール」）。
           Copy-Item 'scripts/vw-install.ps1', 'scripts/vw-uninstall.ps1' -Destination 'dist/' -Force
@@ -347,7 +393,8 @@ jobs:
       - name: Upload plug-in artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vlb-zips
+          # release がダウンロードするのは 2026 の行の "vlb-zips" だけ。
+          name: ${{ matrix.artifact }}
           path: dist
 
   # ---------------------------------------------------------------------------
@@ -668,8 +715,9 @@ jobs:
             -x --extra-arg=-Wno-delayed-template-parsing-in-cxx20
 
   # ---------------------------------------------------------------------------
-  # Publish the downloadable release. Runs only after BOTH platform builds AND
-  # both static-analysis jobs have finished
+  # Publish the downloadable release. Runs only after BOTH platform builds (every
+  # Vectorworks version row of each, 2025 included) AND both static-analysis jobs
+  # have finished
   # (needs: [build-mac, build-windows, tidy-mac, tidy-windows]) so a single
   # release carries the macOS (.vwlibrary.zip) and Windows (.vlb.zip) assets
   # together — and so a clang-tidy finding still blocks publishing even though
