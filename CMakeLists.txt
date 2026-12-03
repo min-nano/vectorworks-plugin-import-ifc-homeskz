@@ -593,6 +593,16 @@ if(VW_BUILD_PLUGIN)
 			""
 			${ARGN})
 
+		# **dev の殻は同じソースでも別の殻とする。** VW_DEV_BUILD で更新の流れなどが変わるので、
+		# stable と dev を入れ替えたときは再起動が要る。両者は同じフォルダへ入るので、殻の ID が
+		# 同じだと本体だけを入れ替えて済ませてしまう（src/UpdaterParse.h の
+		# NeedsRestartAfterInstall）。この関数の中の VW_SHELL_ID（コンパイル定義・Info.plist・
+		# 控えのファイル）は全てこの値になるので、それらを作る前（vw_apply_sdk_module の前）に決める。
+		if(ARG_DEV)
+			string(SHA256 vw_dev_shell_digest "${VW_SHELL_ID}:dev")
+			string(SUBSTRING "${vw_dev_shell_digest}" 0 12 VW_SHELL_ID)
+		endif()
+
 		# --- 殻 ------------------------------------------------------------------
 		# MODULE: a plug-in loaded at run time, not linked against. On macOS this
 		# becomes the bundle; on Windows it becomes a DLL (renamed to .vlb below).
@@ -646,12 +656,6 @@ if(VW_BUILD_PLUGIN)
 		if(ARG_DEV)
 			target_compile_definitions(${target} PRIVATE VW_DEV_BUILD=1)
 			target_compile_definitions(${payload_target} PRIVATE VW_DEV_BUILD=1)
-			# **dev の殻は同じソースでも別の殻とする。** VW_DEV_BUILD で更新の流れなどが
-			# 変わるので、stable と dev を入れ替えたときは再起動が要る。両者は同じフォルダへ入る
-			# ので、殻の ID が同じだと本体だけを入れ替えて済ませてしまう（src/UpdaterParse.h の
-			# NeedsRestartAfterInstall）。以降のこの関数の中の VW_SHELL_ID はこの値になる。
-			string(SHA256 vw_dev_shell_digest "${VW_SHELL_ID}:dev")
-			string(SUBSTRING "${vw_dev_shell_digest}" 0 12 VW_SHELL_ID)
 		endif()
 
 		if(APPLE)
@@ -662,7 +666,8 @@ if(VW_BUILD_PLUGIN)
 			set(VW_BUNDLE_NAME "${output_name}")
 			set(VW_BUNDLE_ID "${bundle_id}")
 			set(VW_PLUGIN_CHANNEL "${channel}")
-			# VW_BUILD_BRANCH / VW_BUILD_VERSION / VW_SHELL_ID come from the parent scope.
+			# VW_BUILD_BRANCH / VW_BUILD_VERSION come from the parent scope (VW_SHELL_ID is
+			# this function's: the dev value above for a dev build).
 			set(plist "${CMAKE_CURRENT_BINARY_DIR}/${target}-Info.plist")
 			configure_file("${CMAKE_CURRENT_SOURCE_DIR}/src/Module-Info.plist.in" "${plist}" @ONLY)
 
