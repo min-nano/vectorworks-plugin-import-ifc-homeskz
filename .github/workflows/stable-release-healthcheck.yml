@@ -1,12 +1,12 @@
 name: Stable release health check
 
-# Safety net for the "stable" release. ci.yml (its build.yml call) publishes it on
-# every push to main, retrying through transient GitHub API outages. If every
-# retry still fails, the stable release silently falls behind main. This
-# scheduled workflow compares the published stable release to the tip of main
-# and, when they have drifted apart, calls build.yml (workflow_call) on main to
-# rebuild and republish. Lint and test are not rerun: the commit already passed
-# them in ci.yml.
+# Safety net for the release of main (the "latest" release, tagged
+# 0.0.0-<short sha>). ci.yml (its build.yml call) publishes it on every push to
+# main, retrying through transient GitHub API outages. If every retry still
+# fails, the latest release silently falls behind main. This scheduled workflow
+# compares the latest release to the tip of main and, when they have drifted
+# apart, calls build.yml (workflow_call) on main to rebuild and republish. Lint
+# and test are not rerun: the commit already passed them in ci.yml.
 #
 # build.yml sees this workflow's event (schedule / workflow_dispatch), so its
 # release job lists both events next to push for the stable release on main.
@@ -33,14 +33,14 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Compare stable release to main
+      - name: Compare the latest release to main
         id: compare
         run: |
           set -euo pipefail
 
           main_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
-          stable_sha="$(gh release view stable --repo "$GITHUB_REPOSITORY" \
-            --json targetCommitish -q .targetCommitish 2>/dev/null || echo "")"
+          stable_sha="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+            --jq .target_commitish 2>/dev/null || echo "")"
 
           echo "main:   $main_sha"
           echo "stable: ${stable_sha:-<none>}"

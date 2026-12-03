@@ -77,30 +77,21 @@ namespace HomeskzIfcImport
 	} // namespace
 } // namespace HomeskzIfcImport
 
-// Every extension needs a globally unique ID and universal name. The stable and
-// dev builds MUST use different ones so both plug-ins can be loaded at once.
+// Every extension needs a globally unique ID and universal name. They are the same
+// for the release and the prerelease builds (one plug-in. src/BuildConfig.h), and
+// must never change: they are the command's identity in users' workspaces.
 //
 // NOLINT: IMPLEMENT_VWMenuExtension is an SDK macro whose expansion trips
 // misc-const-correctness (a `static VWIID iid` it could mark const); that is the
 // macro's code, not ours, so silence the check across the two invocations.
 // NOLINTBEGIN(misc-const-correctness)
-#ifdef VW_DEV_BUILD
-// UUID: 2368a4b2-0497-4bcc-89f6-fc436736de2b  (dev build)
-IMPLEMENT_VWMenuExtension(
-	/*Extension class*/ CExtMenuImportIfc,
-	/*Event sink*/ CImportIfcMenu_EventSink,
-	/*Universal name*/ PLUGIN_UNIVERSAL_NAME,
-	/*Version*/ 1,
-	/*UUID*/ 0x2368a4b2, 0x0497, 0x4bcc, 0x89, 0xf6, 0xfc, 0x43, 0x67, 0x36, 0xde, 0x2b);
-#else
-// UUID: 137bde33-b2f1-4382-b3dc-1eef297f1b12  (stable build)
+// UUID: 137bde33-b2f1-4382-b3dc-1eef297f1b12
 IMPLEMENT_VWMenuExtension(
 	/*Extension class*/ CExtMenuImportIfc,
 	/*Event sink*/ CImportIfcMenu_EventSink,
 	/*Universal name*/ PLUGIN_UNIVERSAL_NAME,
 	/*Version*/ 1,
 	/*UUID*/ 0x137bde33, 0xb2f1, 0x4382, 0xb3, 0xdc, 0x1e, 0xef, 0x29, 0x7f, 0x1b, 0x12);
-#endif
 // NOLINTEND(misc-const-correctness)
 
 // ---------------------------------------------------------------------------

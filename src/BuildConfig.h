@@ -1,33 +1,21 @@
 //
 //	BuildConfig.h
 //
-//	Central place for the plug-in's build-time identity. The exact same source
-//	code is compiled into two coexisting plug-ins:
-//
-//	  * the STABLE plug-in ("min-nano_structure"),    built from the `main` branch, and
-//	  * the DEV plug-in    ("min-nano_structureDev"), built from feature / PR branches.
-//
-//	They must have DIFFERENT identifiers (bundle name, .vwr identifier, VCOM
-//	universal name and extension UUID) so Vectorworks can load BOTH at the same
-//	time without them colliding. The DEV build is selected by defining
-//	VW_DEV_BUILD (done per-target in CMakeLists.txt); everything else here is
-//	derived from that single switch. Only identifiers that the C++ code actually
-//	uses live here — see the note on the build channel below.
+//	Central place for the plug-in's build-time identity. There is ONE plug-in
+//	("min-nano_structure"): the release build (from `main`) and the prerelease
+//	build (from a pull request) have the same bundle name, .vwr identifier, VCOM
+//	universal names and extension UUIDs, and replace each other when installed.
+//	They are told apart by the release tag (docs/development/auto-update/channels.md).
+//	The prerelease build defines VW_DEV_BUILD (per-target in CMakeLists.txt), which
+//	only adds development features (draw-time verification and the
+//	dev-build update flow); it does not change the identity.
 //
 
 #pragma once
 
-#ifdef VW_DEV_BUILD
-// Dev plug-in identity.
-#	define PLUGIN_VWR_ID "min-nano_structureDev"
-#	define PLUGIN_UNIVERSAL_NAME "CExtMenuImportIfc_HomeskzIfcImportDev"
-#	define PLUGIN_UPDATE_UNIVERSAL_NAME "CExtMenuCheckUpdate_MinNanoStructureDev"
-#else
-// Stable plug-in identity.
-#	define PLUGIN_VWR_ID "min-nano_structure"
-#	define PLUGIN_UNIVERSAL_NAME "CExtMenuImportIfc_HomeskzIfcImport"
-#	define PLUGIN_UPDATE_UNIVERSAL_NAME "CExtMenuCheckUpdate_MinNanoStructure"
-#endif
+#define PLUGIN_VWR_ID "min-nano_structure"
+#define PLUGIN_UNIVERSAL_NAME "CExtMenuImportIfc_HomeskzIfcImport"
+#define PLUGIN_UPDATE_UNIVERSAL_NAME "CExtMenuCheckUpdate_MinNanoStructure"
 
 // **ユニバーサル名（と UUID）はプラグインを改名しても変更しない。** これはコマンドの
 // 同一性そのもので、ワークスペースはこの名前でコマンドを記録している——変更すると、利用者の

@@ -185,7 +185,7 @@ namespace HomeskzIfcImport
 		const std::string self = OwnModulePath();
 		if (self.empty())
 			return "";
-		// 名前は殻ごとに違う（stable / dev が同じ Plug-Ins に同居しても取り違えない）。
+		// 名前は殻と同じ（stable と dev は同じ名前で、入れれば互いに置き換わる）。
 		const std::string name = payloadpath::FileNameFor(PLUGIN_VWR_ID);
 #if defined(_WIN32)
 		return payloadpath::WinPayloadPathFromModule(self, name);
