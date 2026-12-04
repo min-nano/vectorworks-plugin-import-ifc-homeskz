@@ -4,10 +4,9 @@
 //	**JSON で渡された取り込み設定を、取り込み設定（ImportOptions）へ当てる。** 設定ダイアログを
 //	出さずに取り込む入口が、ダイアログで決められるものを外から受け取るための口である。
 //
-//	【使う側】いまは無い。外部のプラグインから取り込みを呼ぶ入口（CLI の提供者。
-//	docs/dev-notes/design/cli-provider.md の `import_ifc` の `settings`）が使う予定で、
-//	MCP ブリッジ（M24〜M44）の実機テスト（`vw_run_test` の settings）から引き継いだ。形は
-//	当時のまま変えていない（M45）。
+//	【使う側】CLI の `import_ifc` の `settings`（draw/CliImport。図面に触れる前の検証は
+//	parse/CliTools）。MCP ブリッジ（M24〜M44）の実機テスト（`vw_run_test` の settings）から
+//	引き継いだもので、形は当時のまま変えていない（M45）。
 //
 //	【SDK 非依存】core/ は VectorWorks SDK を include しない。無 SDK で単体テストできる。
 //

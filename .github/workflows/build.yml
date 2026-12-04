@@ -226,10 +226,14 @@ jobs:
           # 「前の版を、その版自身の知識で取り除く」ために使う（scripts/vw-uninstall.sh）。
           cp scripts/vw-install.sh scripts/vw-uninstall.sh "stage/$name/"
           chmod +x "stage/$name/vw-install.sh" "stage/$name/vw-uninstall.sh"
+          # **CLI（vw2026）へ公開するツールの記述**。cli は <Plug-Ins>/<フォルダ>/cli-tools.json を
+          # 読み、殻が登録したルーチンと照合して呼ぶ（docs/dev-notes/design/cli-provider.md）。
+          # 殻の登録の表と一致することは tests/CliToolsTests.cpp が確かめる。
+          cp resources/cli-tools.json "stage/$name/"
           # zip の名前にだけ版の印（VW_ZIP_TAG。2025 なら "-vw2025"）を足す。中のバンドル名は
           # どの版でも同じ（インストール先が版ごとの Plug-Ins なので衝突しない）。
           ( cd "stage/$name" && zip -qry "$GITHUB_WORKSPACE/dist/$name${VW_ZIP_TAG:-}.vwlibrary.zip" \
-              "$name.vwlibrary" "$name.vwpayload" vw-install.sh vw-uninstall.sh )
+              "$name.vwlibrary" "$name.vwpayload" vw-install.sh vw-uninstall.sh cli-tools.json )
           # 同じものをリリースのアセットとしても出す（手動インストール／アンインストールの
           # 入口。README「インストール」）。
           cp scripts/vw-install.sh scripts/vw-uninstall.sh dist/
@@ -381,7 +385,9 @@ jobs:
             # （scripts/vw-token.ps1）。片方だけ配ると認証が無効になる。
             "build/Release/vw-token.ps1",
             "scripts/vw-install.ps1",
-            "scripts/vw-uninstall.ps1"
+            "scripts/vw-uninstall.ps1",
+            # CLI（vw2026）へ公開するツールの記述（build-mac の Package bundle と同じ）。
+            "resources/cli-tools.json"
           ) | Where-Object { Test-Path $_ }
           # zip の名前にだけ版の印（VW_ZIP_TAG）を足す（build-mac の Package bundle と同じ）。
           Compress-Archive -Path $files -DestinationPath "dist/$name$($env:VW_ZIP_TAG).vlb.zip" -Force

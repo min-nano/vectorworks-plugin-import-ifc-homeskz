@@ -72,7 +72,9 @@
 //   8 … メニュー「実機テストを実行…」を削除した（M43）。run_test を削除し、実機テストは
 //       MCP の `vw_run_test`（mcp_serve の中）だけになった
 //   9 … MCP ブリッジと実機テストを廃止した（M45）。mcp_serve を削除した
-#define VW_PAYLOAD_ABI_VERSION 9u
+//  10 … CLI（vw2026）へ公開するツール（cli_ifc_summary・cli_import_ifc）を追加した
+//       （docs/dev-notes/design/cli-provider.md）
+#define VW_PAYLOAD_ABI_VERSION 10u
 
 // 本体側の export 指定。Windows は明示しないと DLL の外から見えない。
 #if defined(_WIN32)
@@ -142,6 +144,8 @@ extern "C"
 #define VW_PAYLOAD_SYM_IMPORT "vw_payload_run_import"
 #define VW_PAYLOAD_SYM_RECALC "vw_payload_recalculate"
 #define VW_PAYLOAD_SYM_SHUTDOWN "vw_payload_shutdown"
+#define VW_PAYLOAD_SYM_CLI_IFC_SUMMARY "vw_payload_cli_ifc_summary"
+#define VW_PAYLOAD_SYM_CLI_IMPORT_IFC "vw_payload_cli_import_ifc"
 
 	// その型。
 	using VwPayloadAbiVersionFn = unsigned int (*)();
@@ -154,6 +158,19 @@ extern "C"
 
 	using VwPayloadRecalculateFn = int (*)(unsigned int, void*, int*);
 	using VwPayloadShutdownFn = void (*)();
+
+	// **CLI（vw2026）へ公開するツール**（src/CliRoutines.h の表 1 行につき 1 つ）。殻が登録した
+	// プラグインライブラリルーチンから呼ばれる。文字列は UTF-8 で受け渡し、出力の const char* は
+	// 次に本体を呼ぶまで有効（殻がその場で複製する）。outStatus には成否の JSON
+	// （`{"ok":true}` か `{"ok":false,…}`）が必ず入る——**呼べたかは戻り値（VwPayloadStatus）、
+	// ツールが成功したかは outStatus** で、ツールの失敗（引数の誤り・図面が無い）は戻り値を
+	// kVwPayloadOk のまま outStatus で返す。
+	//   ifc_summary(ifc) → summary, status
+	using VwPayloadCliIfcSummaryFn = int (*)(const char* ifc, const char** outSummary,
+											 const char** outStatus);
+	//   import_ifc(ifc, settings) → drawn, log, status
+	using VwPayloadCliImportIfcFn = int (*)(const char* ifc, const char* settings, int* outDrawn,
+											const char** outLog, const char** outStatus);
 
 	// -----------------------------------------------------------------------
 	// 戻り値。**0 が成功**で、それ以外は理由を表す（例外は境界を越えさせないので、失敗は

@@ -175,6 +175,7 @@ if(VW_BUILD_PLUGIN OR VW_BUILD_TESTS)
 		src/parse/Step.cpp
 		src/parse/Loader.cpp
 		src/parse/Summary.cpp
+		src/parse/CliTools.cpp
 		src/parse/Grid.cpp
 		src/parse/Story.cpp
 		src/parse/Floor.cpp
@@ -357,7 +358,10 @@ if(VW_BUILD_PLUGIN)
 		src/Extensions/ExtColumnMark.h
 		src/Extensions/ExtColumnMark.cpp
 		src/Extensions/ExtShearWall.h
-		src/Extensions/ExtShearWall.cpp)
+		src/Extensions/ExtShearWall.cpp
+		src/Extensions/ExtCliLibrary.h
+		src/Extensions/ExtCliLibrary.cpp
+		src/CliRoutines.h)
 	# **同梱スクリプト（`scripts/vw-*.sh` / `.ps1`）はここに入れない。** どれも殻へ
 	# コンパイルされるものではなく、**呼ぶたびにパスからディスクを読む**（更新は
 	# `src/Updater.cpp` がその場でプロセスを起こす）。置き換えれば次の呼び出しから新しいほうが走るので、
@@ -407,6 +411,7 @@ if(VW_BUILD_PLUGIN)
 		src/Extensions/ExtUpdateMenu.cpp
 		src/Extensions/ExtColumnMark.cpp
 		src/Extensions/ExtShearWall.cpp
+		src/Extensions/ExtCliLibrary.cpp
 		src/Updater.cpp
 		src/UpdaterFlow.cpp)
 
@@ -418,6 +423,7 @@ if(VW_BUILD_PLUGIN)
 		src/payload/PayloadMain.cpp
 		src/draw/ImportCommand.cpp
 		src/draw/ImportRun.cpp
+		src/draw/CliImport.cpp
 		src/draw/HostServices.cpp
 		src/draw/ColumnMarkPio.cpp
 		src/draw/ShearWallPio.cpp

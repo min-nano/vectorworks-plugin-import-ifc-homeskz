@@ -19,6 +19,7 @@
 | IFC (ホームズ君) 取り込み… | メニュー | **ホームズ君構造EX** の木造軸組 IFC をパースし、ネイティブオブジェクトへ変換して配置する（主機能） |
 | アップデータを確認 (みんなの構造設計支援) | メニュー | 新しいビルドの確認と入れ替え |
 | 柱記号 / 耐力壁 | PIO | 取り込みが置くプラグインオブジェクト |
+| `ifc_summary` / `import_ifc` | CLI のツール | cli（vw2026）が `CallPluginLibrary` で呼ぶ関数ライブラリ（`docs/dev-notes/design/cli-provider.md`） |
 
 ## ドキュメントの分担
 
@@ -253,7 +254,7 @@ VectorWorks ──読み込む──▶ 殻 <name>.vwlibrary / .vlb   … 起動
 
 ### 本番の取り込みコマンドにほかの入口の都合を書かない
 
-取り込みの入口が増えても（今後の CLI の `import_ifc` など）、その入口の都合（ダイアログを
+取り込みの入口が増えても（CLI の `import_ifc`。`draw/CliImport`）、その入口の都合（ダイアログを
 出さない・条件を外から受け取る・結果を値で返す）は入口の側に書き、`draw/ImportCommand` と
 `Extensions/ExtMenu` には 1 行も書かない。`#ifdef VW_DEV_BUILD` で囲っても制御フローは本番の
 入口に残るので、囲えばよいとも考えない。入口どうしが共有してよいのは**描画するところ**
