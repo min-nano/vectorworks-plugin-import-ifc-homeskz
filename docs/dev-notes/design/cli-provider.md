@@ -66,7 +66,7 @@ vw2026 call --session … <フォルダ名>.import_ifc '{"ifc":"/Users/me/house.
 | 成否 | **全てのツールに成否の出力（`status`、`kStringVarArgType`）を付ける** | 引数の誤り（`invalid_args`）と、図面が無い・解析や描画の失敗（`internal`）を `detail` の `reason` で区別して返せる |
 | 本体を確保できない場合 | **殻が成否の出力に `internal`（`reason: payload_unavailable`）を書く** | ルーチンは登録されているので、cli からは「呼べたが失敗した」と見えるのが正しい |
 | 進捗ダイアログ | **開かない**（`runImportRound` に `core::NullProgressReporter` を渡す形を足した） | 進捗ダイアログは 1 件ごとにイベントを処理させる（yield）ので、cli の受付処理（OS タイマーの周期処理）の中で開くと、その間に別の要求を処理しうる。cli の規約も、人が見ていない前提でダイアログを表示しないことを求める。代わりに、取り込みの間 Vectorworks は応答しない（大きな IFC では 1 分を超える。呼び出し元は `--timeout` を長くする） |
-| 例外 | **境界と殻のルーチンの両方で捕捉する**（本体は `kVwPayloadErrException` で返し、殻は成否の出力に `internal` を書く） | 例外を `CallPluginLibrary` の外へ漏らさない（cli の規約「提供者の義務」） |
+| 例外 | **境界と殻のルーチンの両方で捕捉する**（本体の境界が成否の JSON（`internal`・`exception`）にして返す。`parse/CliTools` は捕捉しない。その変換もできなければ本体は `kVwPayloadErrException` を返し、殻が成否の出力に `internal`（`payload_error`）を書く） | 例外を `CallPluginLibrary` の外へ漏らさない（cli の規約「提供者の義務」） |
 | 殻の ID | `ExtCliLibrary.{h,cpp}` を `VW_SHELL_INPUTS` に加える | 起動時にしか読まれないものだから。**ツールを足すと殻が変わり、再起動が要る**（ツールごとにルーチンを登録するため）。ただし `vw2026 install` による更新はいずれにしても Vectorworks の終了を伴う |
 | `cli-tools.json` | **リポジトリの `resources/cli-tools.json` に置き、梱包で zip の直下に入れる**。殻の登録の表と一致することをテストで確かめる | cli は呼ぶ前に登録と記述を照合し、一致しなければ呼ばない（ツールが常に `provider_mismatch` で失敗する）。食い違いを実機で初めて知ることにならないよう、提供者の側で一致を保証する |
 | 開発版 | **ルーチンの名前を分けない** | 本番と開発版は同じ名前・同じフォルダの 1 つのプラグインで、同時に有効にならない（PR #226。前提）。同じ名前のルーチンが 2 つ登録されると先に登録された方が警告なしに呼ばれ、cli はその場合に呼ばない（Findings「Plug-in Interop」「名前と scope の決め方」）ので、2 つを同時に有効にする構成は作らない |

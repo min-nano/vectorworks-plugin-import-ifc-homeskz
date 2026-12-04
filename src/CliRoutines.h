@@ -160,7 +160,9 @@ namespace HomeskzIfcImport::cli
 		}
 		out.push_back('"');
 		return out;
-	}
+		// 閉じ括弧は例外が出たときの後始末（out の破棄）にしか通らず、テストでは通らない
+		// （gcov の "====="。parse/ShearWall.cpp と同じ）。
+	} // GCOVR_EXCL_LINE
 
 	inline std::string statusOk()
 	{

@@ -9,8 +9,9 @@
 //	【SDK 非依存】parse/ は VectorWorks SDK を include しない。無 SDK で単体テストできる
 //	（tests/CliToolsTests.cpp）。
 //
-//	【例外を投げない】呼び出し元は本体の境界（payload/PayloadMain.cpp）で、そこも捕捉するが、
-//	ここでも読めない入力は値（成否の JSON）で返す。
+//	【読めない入力は値で返す】ファイルが無い・IFC として読めない・settings が読めない場合は
+//	成否の JSON で返す。想定外の例外（メモリ不足など）は投げうる。成否の JSON への変換は
+//	本体の境界（payload/PayloadMain.cpp）が行う（境界で 1 度だけ捕捉する）。
 //
 
 #pragma once

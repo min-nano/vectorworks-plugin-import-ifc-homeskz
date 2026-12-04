@@ -28,6 +28,7 @@
 #include "BuildConfig.h"
 #include "PayloadAbi.h"
 #include "PayloadHostHolder.h"
+#include "CliRoutines.h"
 #include "draw/CliImport.h"
 #include "draw/ColumnMarkPio.h"
 #include "draw/HostServices.h"
@@ -61,6 +62,31 @@ namespace
 	const char* NonNull(const char* text)
 	{
 		return text != nullptr ? text : "";
+	}
+
+	// `ifc_summary` の解析が想定外の例外で中断したことを、成否の JSON（`internal`・
+	// `exception`）で返す。**例外を成否の JSON にするのはこの境界だけ**（parse/CliTools.h）。
+	// 文言の組み立てでも例外が出うる（メモリ不足）ので、そのときは呼び出しが失敗したとだけ返す
+	// （殻が `payload_error` として返す）。
+	int CliSummaryException(const char** outSummary, const char** outStatus, const char* what)
+	{
+		if (outSummary == nullptr || outStatus == nullptr)
+			return kVwPayloadErrAbi;
+		try
+		{
+			std::string error = "IFC の解析が例外で中断しました";
+			if (what != nullptr)
+				error += std::string(": ") + what;
+			gCliOutputs = CliOutputs{std::string(), std::string(),
+									 cli::statusError("internal", error, "exception")};
+			*outSummary = gCliOutputs.summary.c_str();
+			*outStatus = gCliOutputs.status.c_str();
+			return kVwPayloadOk;
+		}
+		catch (...)
+		{
+			return kVwPayloadErrException;
+		}
 	}
 } // namespace
 
@@ -233,9 +259,13 @@ VW_PAYLOAD_EXPORT int vw_payload_cli_ifc_summary(const char* ifc, const char** o
 		*outStatus = gCliOutputs.status.c_str();
 		return kVwPayloadOk;
 	}
+	catch (const std::exception& error)
+	{
+		return CliSummaryException(outSummary, outStatus, error.what());
+	}
 	catch (...)
 	{
-		return kVwPayloadErrException;
+		return CliSummaryException(outSummary, outStatus, nullptr);
 	}
 }
 

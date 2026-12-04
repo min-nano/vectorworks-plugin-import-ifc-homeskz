@@ -13,7 +13,6 @@
 #include "parse/Summary.h"
 
 #include <cstddef>
-#include <exception>
 #include <fstream>
 #include <limits>
 #include <string>
@@ -53,57 +52,43 @@ namespace HomeskzIfcImport::parse
 	CliSummary cliIfcSummary(const std::string& ifcPath)
 	{
 		CliSummary result;
-		try
-		{
-			if (!checkIfcPath(ifcPath, result.status))
-				return result;
+		if (!checkIfcPath(ifcPath, result.status))
+			return result;
 
-			// 読めたか（とエンティティの総数）は生の Model から判定する。buildDocument は
-			// 読めないファイルも空の命令セットとして返すので、そちらからは区別できない。
-			const IfcSummary model = summarizeIfc(ifcPath);
-			if (!model.loaded || model.entityCount == 0)
-			{
-				result.status = cli::statusError("invalid_args", "IFC として読めません: " + ifcPath,
-												 "ifc_unreadable");
-				return result;
-			}
+		// 読めたか（とエンティティの総数）は生の Model から判定する。buildDocument は
+		// 読めないファイルも空の命令セットとして返すので、そちらからは区別できない。
+		const IfcSummary model = summarizeIfc(ifcPath);
+		if (!model.loaded || model.entityCount == 0)
+		{
+			result.status = cli::statusError("invalid_args", "IFC として読めません: " + ifcPath,
+											 "ifc_unreadable");
+			return result;
+		}
 
-			// 解析は取り込みと同じ既定の設定で行う（命令数は設定で変わりうる。図面に触れない
-			// ツールなので、図面から組む既定は使えない）。
-			const core::Document document = buildDocument(ifcPath);
-			std::size_t total = 0;
-			core::Json elements = core::Json::array();
-			for (const ElementRow& row : elementRows(document, core::DrawCounts{}))
-			{
-				core::Json element = core::Json::object();
-				element.set("label", core::Json::string(row.label));
-				element.set("unit", core::Json::string(row.unit));
-				element.set("commands", core::Json::integer(toLong(row.commands)));
-				elements.push(std::move(element));
-				total += row.commands;
-			}
-			core::Json summary = core::Json::object();
-			summary.set("entities", core::Json::integer(toLong(model.entityCount)));
-			summary.set("commands", core::Json::integer(toLong(total)));
-			summary.set("elements", std::move(elements));
-			result.summary = summary.dump();
-			result.status = cli::statusOk();
-		}
-		catch (const std::exception& error)
+		// 解析は取り込みと同じ既定の設定で行う（命令数は設定で変わりうる。図面に触れない
+		// ツールなので、図面から組む既定は使えない）。
+		const core::Document document = buildDocument(ifcPath);
+		std::size_t total = 0;
+		core::Json elements = core::Json::array();
+		for (const ElementRow& row : elementRows(document, core::DrawCounts{}))
 		{
-			result.summary.clear();
-			result.status = cli::statusError(
-				"internal", std::string("IFC の解析が例外で中断しました: ") + error.what(),
-				"exception");
+			core::Json element = core::Json::object();
+			element.set("label", core::Json::string(row.label));
+			element.set("unit", core::Json::string(row.unit));
+			element.set("commands", core::Json::integer(toLong(row.commands)));
+			elements.push(std::move(element));
+			total += row.commands;
 		}
-		catch (...)
-		{
-			result.summary.clear();
-			result.status =
-				cli::statusError("internal", "IFC の解析が例外で中断しました", "exception");
-		}
+		core::Json summary = core::Json::object();
+		summary.set("entities", core::Json::integer(toLong(model.entityCount)));
+		summary.set("commands", core::Json::integer(toLong(total)));
+		summary.set("elements", std::move(elements));
+		result.summary = summary.dump();
+		result.status = cli::statusOk();
 		return result;
-	}
+		// 閉じ括弧は例外が出たときの後始末（result などの破棄）にしか通らず、テストでは
+		// 通らない（gcov の "====="。parse/ShearWall.cpp と同じ）。
+	} // GCOVR_EXCL_LINE
 
 	bool cliReadImportArgs(const std::string& ifcPath, const std::string& settingsText,
 						   core::Json& settings, std::string& status)
@@ -164,5 +149,6 @@ namespace HomeskzIfcImport::parse
 		}
 		result.status = cli::statusOk();
 		return result;
-	}
+		// 閉じ括弧は例外が出たときの後始末にしか通らない（上の cliIfcSummary と同じ）。
+	} // GCOVR_EXCL_LINE
 } // namespace HomeskzIfcImport::parse

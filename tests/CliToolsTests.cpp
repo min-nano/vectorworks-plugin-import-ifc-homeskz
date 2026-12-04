@@ -161,7 +161,7 @@ TEST(cli_status_is_the_json_of_the_convention)
 	CHECK(readStatus(cli::statusOk()).ok);
 
 	// 引用符・逆斜線・改行・制御文字・多バイト文字を含んでも JSON として読める。
-	const std::string message = "読めません: \"C:\\a\\b.ifc\"\n\t\x01";
+	const std::string message = "読めません: \"C:\\a\\b.ifc\"\r\n\t\x01";
 	const Status status = readStatus(cli::statusError("invalid_args", message, "ifc_missing"));
 	CHECK(!status.ok);
 	CHECK_EQ(status.code, std::string("invalid_args"));
