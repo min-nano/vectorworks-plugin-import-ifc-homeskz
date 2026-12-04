@@ -59,6 +59,7 @@
 | 軸組図の図番の一意化（`uniqueSectionNumbers`） | `parse/Section` |
 | 要素の一覧（表示名・助数詞・命令数・描画できた数。`kElements`）・完了／エラーの文言（`importOutcome` 等） | `parse/Summary` |
 | 描画側の注意・記録の長い行の折り返し（`foldRecordLines`。診断ログの結果） | `parse/Summary` |
+| CLI のツールの SDK に依存しない部分（`ifc_summary` の全体・`import_ifc` の引数の検証と結果の成否） | `parse/CliTools` |
 
 **`draw/`**
 
@@ -86,6 +87,7 @@
 | 診断ログの見出し・区切り・結果・例外（`trace::note`） | `draw/ImportRun`（ログへの書き出し口はここと `core/Progress` の 2 か所だけ。各要素で `trace::log` を呼ばず、記録は `core::DrawCounts` の diagnostics / notes へ返す。入口が渡す準備の行（`prologue`）も `runImportRound` へ渡してここで書く。例外は耐力壁 PIO のリセット `draw/ShearWallPio` だけ——[`CLAUDE.md`](../../CLAUDE.md)「重複を作らない置き場所」） |
 | 検算と区間計測を dev ビルドだけにするスイッチ（`VW_DRAW_VERIFY` / `VW_DRAW_TIMING` と区間を刻む `VW_DRAW_TIME`。集計先は `core/DrawTiming` の `drawTiming()`） | `draw/Verify.h` |
 | 殻から借りた道具（同梱スクリプトの実行） | `draw/HostServices` |
+| CLI の `import_ifc` の入口（前面の図面の確認・既定の設定に `settings` を当てる・ダイアログなしの取り込み） | `draw/CliImport`（共有するのは `draw/ImportRun` の `runImportRound` だけ） |
 
 **殻・`Extensions/`**
 
@@ -93,6 +95,8 @@
 | --- | --- |
 | 柱記号 PIO の登録名・パラメータ名 | `Extensions/ExtColumnMark.h` |
 | 耐力壁 PIO の登録名・パラメータ名・PIO が自分の描画結果へ与えるクラス（伏図記号／面材の表・裏）・伏図記号のシンボル定義名（`kShearMarkBraceSymbol` / `kShearMarkPanelSymbol`）と記号の寸法（`kShearMarkTriangleLength` / `kShearMarkTriangleHeight` / `kShearMarkCircleDiameter`） | `Extensions/ExtShearWall.h` |
+| CLI（vw2026）へ公開するツールの表（ツール名・ルーチン名 `MinNanoStructure_<ツール>`・引数の名前と型・振り分けの添字）と成否の JSON（`statusOk` / `statusError`。殻も本体も使う） | `CliRoutines.h`（SDK にも core にも依存しない。配布 zip に入れる記述は `resources/cli-tools.json` で、一致は `CliToolsTests` が確かめる） |
+| CLI のルーチンの登録（`kVLIBScopeUniversal`）と本体への取り次ぎ（引数の型の確認・`payload_unavailable`） | `Extensions/ExtCliLibrary` |
 
 **`tests/`・`scripts/`**
 

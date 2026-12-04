@@ -429,6 +429,13 @@ vw_add_test(CoreImportSettingsTests CoreImportSettingsTests.cpp CORE)
 # the slower tests (see the COST list below).
 vw_add_test(ParseImportOptionsTests ParseImportOptionsTests.cpp CORE FIXTURES)
 
+# CLI（vw2026）へ公開するツール（src/CliRoutines.h・src/parse/CliTools）: 殻が登録する表と
+# 配布 zip に入れる resources/cli-tools.json の一致（cli は食い違うと呼ばない）・成否の JSON・
+# ifc_summary の結果・import_ifc の引数の検証。全フィクスチャを解析する。
+vw_add_test(CliToolsTests CliToolsTests.cpp CORE FIXTURES)
+target_compile_definitions(
+	CliToolsTests PRIVATE "HOMESKZ_CLI_TOOLS_JSON=\"${CMAKE_SOURCE_DIR}/resources/cli-tools.json\"")
+
 # --- 並列実行（ctest -j）の詰め方 ---------------------------------------------
 # 重いテストから開始させるため、所要時間の長い数本に COST を明示する。ctest が必要と
 # するのは**相対的な重さ**であって秒数の正確さではないので、テストの所要時間が多少

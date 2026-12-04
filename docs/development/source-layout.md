@@ -41,6 +41,9 @@ src/
                             判定（同梱ファイルの印が変わっていたら読み直す）
   PayloadHostHolder.h       本体の側: 殻から渡された構造体を**その場で写す**入れ物
                             （持ち続けると実機で落ちる。回帰テストあり）
+  CliRoutines.h             CLI（vw2026）へ公開するツールの表と成否の JSON。殻と本体が
+                            共有する（SDK にも core にも依存しない。記述
+                            resources/cli-tools.json との一致はテストで確かめる）
   payload/
     PayloadMain.cpp           本体のエントリポイント。GS_InitializeVCOM を自分で呼び、
                               取り込み・PIO のリセットを中の実装へ取り次ぐ
@@ -55,6 +58,8 @@ src/
     ExtColumnMark.{h,cpp}     柱・小屋束の記号 PIO の登録（パラメータ定義・UUID）と、
                               本体の draw::recalculateColumnMark への取り次ぎ
     ExtShearWall.{h,cpp}      耐力壁 PIO の同上（→ draw::recalculateShearWall）
+    ExtCliLibrary.{h,cpp}     CLI へ公開するツールのプラグインライブラリルーチンの登録
+                              （kVLIBScopeUniversal）と、本体の境界の関数への取り次ぎ
   core/                     フェーズ非依存の土台（SDK も STEP も知らない純粋コード）
     Document.{h,cpp}          命令セットの構造体定義・validateDocument・描画結果の件数
     ImportOptions.{h,cpp}     取り込み設定（配置するシンボルの対応・図面枠のスタイル・
@@ -73,7 +78,7 @@ src/
                               drawTiming() ただ 1 つ。**開発ビルドでしか積まれない**
                               ——刻む側が draw/Verify.h の VW_DRAW_TIMING で消える）
     Json.{h,cpp}              最小 JSON（書き出し・読み取り。外から渡される設定と、
-                              今後の CLI の要求・応答の器）
+                              CLI のツールの結果の器）
   parse/                    Phase 1: IFC 解析（SDK 非依存）
     Step.{h,cpp}              最小 STEP リーダ（トークナイザ＋エンティティグラフ）
     Loader.{h,cpp}            ファイル読み込み（テキスト → STEP グラフ）
@@ -83,6 +88,8 @@ src/
     BuildDocument.{h,cpp}     解析のオーケストレーション
     Summary.{h,cpp}           完了・エラーダイアログの本文と診断ログの見出し／結果
                               （要素の一覧は kElements 表 1 つ）
+    CliTools.{h,cpp}          CLI のツールの SDK に依存しない部分（ifc_summary の全体と、
+                              import_ifc の引数の検証・結果の成否）
     StructuralClass.{h,cpp}   部材種別 → VW クラスの純ロジック
     Grid / Story / Floor / Member / Noboribari / PlanLevel / Column / Rafter / Roof /
     Footing / AnchorBolt / FloorPost / FireBrace / Joint / Splice / ColumnMark /
@@ -94,6 +101,8 @@ src/
                               解析 → 描画 → 集計。**取り込みの入口どうしが
                               共有する唯一の実装**で、診断ログの見出し・区切り・結果も
                               ここが書く（M25）
+    CliImport.{h,cpp}         CLI の import_ifc の入口。前面の図面へダイアログを
+                              1 枚も出さずに取り込む（runImportRound を共有するだけ）
     ColumnMarkPio.{h,cpp}     柱・小屋束の記号 PIO のリセット本体（対象レイヤの構造材を
                               走査して断面記号 ×／／ と平面記号を描く）
     ShearWallPio.{h,cpp}      耐力壁 PIO のリセット本体（両端の柱から内法を求め、

@@ -28,10 +28,12 @@
 #include "BuildConfig.h"
 #include "PayloadAbi.h"
 #include "PayloadHostHolder.h"
+#include "draw/CliImport.h"
 #include "draw/ColumnMarkPio.h"
 #include "draw/HostServices.h"
 #include "draw/ImportCommand.h"
 #include "draw/ShearWallPio.h"
+#include "parse/CliTools.h"
 
 #include <exception>
 #include <string>
@@ -45,6 +47,21 @@ namespace
 	// 戻った時点で無効なポインタを持つことになる（理由と異常終了の仕方は PayloadHostHolder.h）。
 	payload::HostHolder gHost;
 	bool gPayloadReady = false;
+
+	// CLI のツールが返す文字列の置き場。**次に本体を呼ぶまで有効**（殻がその場で複製する。
+	// src/PayloadAbi.h）。
+	struct CliOutputs
+	{
+		std::string summary;
+		std::string log;
+		std::string status;
+	};
+	CliOutputs gCliOutputs;
+
+	const char* NonNull(const char* text)
+	{
+		return text != nullptr ? text : "";
+	}
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -195,11 +212,65 @@ VW_PAYLOAD_EXPORT int vw_payload_recalculate(unsigned int kind, void* objectHand
 	}
 }
 
+// CLI（vw2026）へ公開するツール（src/CliRoutines.h・docs/dev-notes/design/cli-provider.md）。
+// **ツールの失敗（引数の誤り・図面が無い）は kVwPayloadOk のまま outStatus で返す。** 戻り値が
+// それ以外になるのは、呼べなかった（init の前・引数の欄が無い）か、ここで例外を捕捉したときだけ。
+VW_PAYLOAD_EXPORT int vw_payload_cli_ifc_summary(const char* ifc, const char** outSummary,
+												 const char** outStatus)
+{
+	try
+	{
+		if (outSummary == nullptr || outStatus == nullptr)
+			return kVwPayloadErrAbi;
+		*outSummary = "";
+		*outStatus = "";
+		if (!gPayloadReady)
+			return kVwPayloadErrNotInit;
+		// 解析だけなので SDK を呼ばない（parse/CliTools）。
+		const parse::CliSummary result = parse::cliIfcSummary(NonNull(ifc));
+		gCliOutputs = CliOutputs{result.summary, std::string(), result.status};
+		*outSummary = gCliOutputs.summary.c_str();
+		*outStatus = gCliOutputs.status.c_str();
+		return kVwPayloadOk;
+	}
+	catch (...)
+	{
+		return kVwPayloadErrException;
+	}
+}
+
+VW_PAYLOAD_EXPORT int vw_payload_cli_import_ifc(const char* ifc, const char* settings,
+												int* outDrawn, const char** outLog,
+												const char** outStatus)
+{
+	try
+	{
+		if (outDrawn == nullptr || outLog == nullptr || outStatus == nullptr)
+			return kVwPayloadErrAbi;
+		*outDrawn = 0;
+		*outLog = "";
+		*outStatus = "";
+		if (!gPayloadReady || gSDK == nil)
+			return kVwPayloadErrNotInit;
+		const draw::CliImportResult result = draw::runCliImport(NonNull(ifc), NonNull(settings));
+		gCliOutputs = CliOutputs{std::string(), result.log, result.status};
+		*outDrawn = result.drawn;
+		*outLog = gCliOutputs.log.c_str();
+		*outStatus = gCliOutputs.status.c_str();
+		return kVwPayloadOk;
+	}
+	catch (...)
+	{
+		return kVwPayloadErrException;
+	}
+}
+
 VW_PAYLOAD_EXPORT void vw_payload_shutdown()
 {
 	// アンロードする直前に殻が呼ぶ。**殻へ渡したものを手放す**のがここの役割——このモジュールの
 	// 番地を保持されたままアンロードすると、次にアクセスした瞬間に異常終了する。
 	gPayloadReady = false;
+	gCliOutputs = CliOutputs{};
 	// 殻から借りたものを手放す（このモジュールの番地も、殻の番地も持ち越さない）。
 	draw::clearHostServices();
 	gHost.forget();

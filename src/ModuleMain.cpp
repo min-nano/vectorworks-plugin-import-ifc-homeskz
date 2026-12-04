@@ -8,6 +8,7 @@
 
 #include "PluginPrefix.h"
 #include "BuildConfig.h"
+#include "Extensions/ExtCliLibrary.h"
 #include "Extensions/ExtColumnMark.h"
 #include "Extensions/ExtShearWall.h"
 #include "Extensions/ExtMenu.h"
@@ -84,6 +85,13 @@ extern "C" Sint32 GS_EXTERNAL_ENTRY plugin_module_main(Sint32 action, void* modu
 	// （Extensions/ExtUpdateMenu.h）。
 	REGISTER_Extension<HomeskzIfcImport::CExtMenuCheckUpdate>(
 		GROUPID_ExtensionMenu, action, moduleInfo, iid, inOutInterface, cbp, reply);
+
+	// CLI（vw2026）へ公開するツールのプラグインライブラリルーチン（Extensions/ExtCliLibrary.h）。
+	// cli のプラグインが `CallPluginLibrary` で名前を指定して呼ぶ。登録は殻でしかできない
+	// （Vectorworks が番地を保持し続けるため）。
+	REGISTER_Extension<HomeskzIfcImport::CExtCliLibrary>(
+		VectorWorks::Extension::GROUPID_ExtensionVSFunctions, action, moduleInfo, iid,
+		inOutInterface, cbp, reply);
 
 	return reply;
 }

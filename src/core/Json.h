@@ -3,8 +3,8 @@
 //
 //	**最小の JSON。** フェーズ非依存（SDK も STEP も知らない）で、値の組み立て・書き出し・
 //	読み取りだけを持つ。用途は**外部から渡される取り込み設定**（core/ImportSettings.h）の
-//	読み取りで、今後は CLI の提供者（docs/dev-notes/design/cli-provider.md）が要求と応答の
-//	器にする。M24〜M44 は MCP ブリッジが Claude 側の MCP サーバと交わす要求／応答の器だった。
+//	読み取りと、CLI のツールの結果（parse/CliTools の `ifc_summary`）の書き出し。M24〜M44 は
+//	MCP ブリッジが Claude 側の MCP サーバと交わす要求／応答の器だった。
 //
 //	【なぜ自前か】この 1 用途のために外部ライブラリを追加すると、SDK 非依存ライブラリの
 //	依存が増え、無 SDK でどこでもビルドできるという CI の土台（CLAUDE.md「テスト方針」）に

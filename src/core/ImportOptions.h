@@ -274,7 +274,7 @@ namespace HomeskzIfcImport::core
 	//
 	// 設定ダイアログを「まだ一度も決めていない」状態で開いたときの初期値と同じものを、
 	// ダイアログを出さずに組む——外から起こされる取り込み（M40〜M44 は MCP の実機テスト、
-	// 今後は CLI の `import_ifc`）では、誰も操作していない Vectorworks にダイアログを
+	// いまは CLI の `import_ifc`）では、誰も操作していない Vectorworks にダイアログを
 	// 出せないため（draw/SettingsDialog.h の presetImportSettings）。
 	//   * シンボルの役割 … 既定名（symbolRoles）のシンボルが図面に**ある役割だけ**取り込む
 	//     （ダイアログの「いまの対応先が図面に無い行はチェックを外して開く」と同じ）。

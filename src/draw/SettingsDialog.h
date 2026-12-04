@@ -91,8 +91,8 @@ namespace HomeskzIfcImport::draw
 									   std::string* note = nullptr);
 
 	// **ダイアログを表示せずに、現在開いている図面から既定の設定を構築する**（M40）。
-	// ダイアログを出さずに取り込む入口が呼ぶ（M40〜M44 は MCP の実機テスト。今後は CLI の
-	// `import_ifc`。docs/dev-notes/design/cli-provider.md）。いまは呼び出し元が無い。
+	// ダイアログを出さずに取り込む入口が呼ぶ（CLI の `import_ifc`。draw/CliImport。M40〜M44 は
+	// MCP の実機テストが呼んでいた）。
 	// 中身は「まだ一度も決めていないときにダイアログが開く初期値」
 	// と同じ（core::presetImportOptions）で、**この起動中に人が選んだ前回の値は使わない**
 	// ——無人の取り込みの条件が、その日に人が何を押したかで変わらないように。
