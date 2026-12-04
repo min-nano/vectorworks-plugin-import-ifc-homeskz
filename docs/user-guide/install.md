@@ -5,21 +5,19 @@
 このプラグインは社内利用向けで、**未署名**（Apple Developer ID 署名なし、Vectorworks
 開発者クレデンシャルなし）で配布されます。
 
-**stable と dev の 2 つが共存できます。** 同じソースから、共存できる別名のプラグインを
-ビルドしています。
+**プラグインは 1 つ（`min-nano_structure`。表示名「みんなの構造設計支援」）です。**
+ビルドは [GitHub のリリース](https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases)
+から取得し、どれも同じ名前なので、入れたものが前のものを置き換えます。
 
-- **`min-nano_structure`** — *stable*（表示名「みんなの構造設計支援」）。`main` から
-  ビルドされます。コマンド名は **IFC (ホームズ君) 取り込み…** と
-  **アップデータを確認 (みんなの構造設計支援)**。
-- **`min-nano_structureDev`** — *dev*（表示名「みんなの構造設計支援Dev」）。PR を開いて
-  いる作業ブランチからビルドされます。コマンド名は **IFC (ホームズ君) 取り込み… (Dev)** と
-  **アップデータを確認 (みんなの構造設計支援Dev)**。
+- **stable** — `main` のビルドのリリース（タグ `0.0.0-<短い sha>`）。最新のものを
+  [`latest`](https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases/latest)
+  で取得します。通常はこちらを使います。
+- **dev** — PR を開いている作業ブランチのビルドのプレリリース（タグ
+  `dev-<ブランチ名>-<PR 番号>-<短い sha>`。push のたびに増え、PR を閉じると消えます）。
+  作業中のブランチを試すときに使います。
 
-出力名・リソース識別子・拡張機能 UUID がそれぞれ別なので、両方を同時に入れて使えます
-（通常利用は stable、作業中のブランチを試すのは dev）。ビルドは
-[GitHub のリリース](https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases)
-から取得します（stable は `stable` リリース、dev は `dev-<ブランチ名>` プレリリース。
-ブランチ名の `/` などの記号は `-` に置き換わり、PR を閉じるとそのプレリリースは消えます）。
+stable と dev を並べて入れることはできません（同じ名前なので置き換わります）。dev を試した後に
+stable へ戻すには、stable を入れ直します。
 
 ## 置き場所: プラグインは自分のフォルダを 1 つ持つ
 
@@ -60,20 +58,20 @@
 
 ```sh
 # --- macOS -------------------------------------------------------------------
-curl -fsSLO https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases/download/stable/vw-install.sh
+curl -fsSLO https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases/latest/download/vw-install.sh
 bash vw-install.sh                       # 最新の stable を入れる
-bash vw-install.sh --tag dev-<ブランチ名> # 開発版を入れる
+bash vw-install.sh --tag dev-<slug>-<PR 番号>-<短い sha>  # 開発版（プレリリースのタグ）を入れる
 ```
 
 ```pwsh
 # --- Windows -----------------------------------------------------------------
 iwr -UseBasicParsing -OutFile vw-install.ps1 `
-  https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases/download/stable/vw-install.ps1
+  https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases/latest/download/vw-install.ps1
 powershell -ExecutionPolicy Bypass -File vw-install.ps1
 ```
 
 インストール先は Vectorworks 2026 のユーザフォルダ内の
-`Plug-Ins/min-nano_structure/`（dev は `Plug-Ins/min-nano_structureDev/`）です。別の場所に
+`Plug-Ins/min-nano_structure/`（stable も dev も同じ）です。別の場所に
 入れたいときは `--plugins-dir <パス>`（Windows は `-PluginsDir <パス>`）で `Plug-Ins` に
 あたる場所を指定してください
 （プラグイン名のフォルダはその中に作られます）。入れ終わったら、下記「macOS」の
@@ -84,17 +82,18 @@ powershell -ExecutionPolicy Bypass -File vw-install.ps1
 `Plug-Ins/min-nano_structure/vw-uninstall.sh` にも入ります）。
 
 ```sh
-bash vw-uninstall.sh --name min-nano_structure     # stable を取り除く
-bash vw-uninstall.sh --name min-nano_structureDev  # dev を取り除く
+bash vw-uninstall.sh --name min-nano_structure     # このプラグインを取り除く
+bash vw-uninstall.sh --name min-nano_structureDev  # 以前の開発版（別の名前だったもの）を取り除く
 ```
 
 ```pwsh
-powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano_structure     # stable
-powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano_structureDev  # dev
+powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano_structure     # このプラグイン
+powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano_structureDev  # 以前の開発版
 ```
 
 `--name`（Windows は `-Name`）を省くと、`Plug-Ins` の中で見つかったものを 1 つだけ
-取り除きます（stable と dev の両方が入っているときは、どちらを消すか名前で指定してください）。
+取り除きます（以前の開発版 `min-nano_structureDev` も残っているときは、どちらを消すか名前で
+指定してください）。
 
 以下は、zip を自分で展開して置く**手作業の手順**です。
 
@@ -132,8 +131,7 @@ powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano_structu
    想定どおりの挙動です。
 
 4. **コマンドをワークスペースに追加します:** ツール ▸ ワークスペース ▸ 現在の
-   ワークスペースを編集 ▸ *メニュー*。**みんなの構造設計支援**（dev 版は
-   **みんなの構造設計支援Dev**）カテゴリに、このプラグインのコマンドがまとまって
+   ワークスペースを編集 ▸ *メニュー*。**みんなの構造設計支援**カテゴリに、このプラグインのコマンドがまとまって
    入っています——**IFC (ホームズ君) 取り込み…** と
    **アップデータを確認 (みんなの構造設計支援)** を、好きなメニューへドラッグして
    ください（2 つとも追加しておくと、更新を思い立ったときにすぐ確認できます）。

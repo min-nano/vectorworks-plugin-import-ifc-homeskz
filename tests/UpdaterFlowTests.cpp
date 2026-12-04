@@ -455,7 +455,7 @@ TEST(dev_selecting_a_build_installs_it)
 	if (args.size() == 3)
 	{
 		CHECK_EQ(args[1], "https://ex.com/y.zip"); // the SECOND candidate
-		CHECK_EQ(args[2], "min-nano_structureDev");
+		CHECK_EQ(args[2], "min-nano_structure");
 	}
 	// Like the stable channel, success is reported by the restart question.
 	CHECK_EQ(static_cast<std::size_t>(h.informs.size()), static_cast<std::size_t>(0));
@@ -470,6 +470,67 @@ TEST(dev_selecting_a_build_installs_it)
 		CHECK_EQ(h.asks[0][3], "後で");
 	}
 	CHECK_EQ(h.restartCount, 0);
+}
+
+// 本番と開発版は同じフォルダへ入るので、開発版の選択肢の末尾に本番のリリースを並べ、
+// 開発版から本番へ戻れるようにする。
+TEST(dev_picker_offers_the_release_last)
+{
+	FakeHost h;
+	h.qDevOut = "installed=run1234\n"
+				"build\taaa1111\tfeature/x\thttps://ex.com/x.zip\n";
+	h.qStableOut = "installed=run1234\nlatest=rel9999\nurl=https://ex.com/rel.zip\n";
+	h.pickAnswer = 2;		// entry 2 -> the release
+	h.askAnswers = {false}; // restart: later
+	h.doInstallOut = "ok";
+	RunDevUpdateCheckWith(h, UpdateCheckKind::Manual, "main", "run1234", kRunningShell);
+
+	CHECK_EQ(static_cast<std::size_t>(h.lastPickItems.size()), static_cast<std::size_t>(3));
+	if (h.lastPickItems.size() == 3)
+		CHECK_EQ(h.lastPickItems[2], "みんなの構造設計支援（リリース版）  (rel9999)");
+	std::vector<std::string> args = h.DoInstallArgs();
+	CHECK_EQ(static_cast<std::size_t>(args.size()), static_cast<std::size_t>(3));
+	if (args.size() == 3)
+		CHECK_EQ(args[1], "https://ex.com/rel.zip");
+	CHECK_EQ(static_cast<std::size_t>(h.asks.size()), static_cast<std::size_t>(1));
+	if (h.asks.size() == 1)
+	{
+		CHECK_EQ(h.asks[0][0], "みんなの構造設計支援をインストールしました。");
+		CHECK_EQ(h.asks[0][1].rfind("build: rel9999\n\n", 0), static_cast<std::size_t>(0));
+	}
+}
+
+// 開発版のプレリリースが 1 つも残っていなくても（PR が閉じた後）、本番へ戻れる。
+TEST(dev_picker_offers_the_release_when_no_prerelease_is_left)
+{
+	FakeHost h;
+	h.qDevOut = "installed=run1234\ninstalled-branch=feature/gone\n";
+	h.qStableOut = "installed=run1234\nlatest=rel9999\nurl=https://ex.com/rel.zip\n";
+	h.pickAnswer = 0; // keep current
+	RunDevUpdateCheckWith(h, UpdateCheckKind::Manual, "feature/gone", "run1234", kRunningShell);
+
+	CHECK_EQ(h.pickCount, 1);
+	CHECK_EQ(static_cast<std::size_t>(h.lastPickItems.size()), static_cast<std::size_t>(2));
+	CHECK_EQ(h.CountScript("do-install"), 0);
+}
+
+// リリースを確認できなければ、並べずに開発版の選択を続ける。
+TEST(dev_picker_omits_the_release_when_it_cannot_be_checked)
+{
+	FakeHost h;
+	h.qDevOut = "installed=run1234\n"
+				"build\taaa1111\tfeature/x\thttps://ex.com/x.zip\n";
+	h.qStableOut = "error=offline\n";
+	h.pickAnswer = 0;
+	RunDevUpdateCheckWith(h, UpdateCheckKind::Manual, "main", "run1234", kRunningShell);
+	CHECK_EQ(static_cast<std::size_t>(h.lastPickItems.size()), static_cast<std::size_t>(2));
+
+	FakeHost silent;
+	silent.qDevOut = "installed=run1234\ninstalled-branch=feature/x\n";
+	silent.qStableOut = "installed=run1234\nlatest=rel9999\nurl=https://ex.com/rel.zip\n";
+	RunDevUpdateCheckWith(silent, UpdateCheckKind::Silent, "feature/x", "run1234", kRunningShell);
+	// 取り込みに付随する確認では、リリースを確認しない（同じブランチの新しいビルドだけ）。
+	CHECK_EQ(silent.CountScript("q-stable"), 0);
 }
 
 TEST(dev_restart_button_restarts_vectorworks)
@@ -628,7 +689,7 @@ TEST(dev_silent_check_offers_the_same_branchs_newer_build)
 	if (args.size() == 3)
 	{
 		CHECK_EQ(args[1], "https://ex.com/x.zip"); // 同じブランチのほう
-		CHECK_EQ(args[2], "min-nano_structureDev");
+		CHECK_EQ(args[2], "min-nano_structure");
 	}
 	// 最初に出るのは「入れますか？」で、勝手には入れない。
 	if (!h.asks.empty())

@@ -32,18 +32,18 @@
 
     Usage:
       powershell -ExecutionPolicy Bypass -File vw-install.ps1                     # stable
-      powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Tag dev-feature-x
+      powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Tag dev-feature-x-12-abc1234
       powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Zip <file>
       powershell -ExecutionPolicy Bypass -File vw-install.ps1 -From <dir> -Machine
 
     Options:
-      -Name <plugin>      min-nano_structure / min-nano_structureDev（既定は自動判定）
+      -Name <plugin>      min-nano_structure（以前の開発版は min-nano_structureDev。既定は自動判定）
       -PluginsDir <dir>   Plug-Ins（またはプラグインのフォルダそのもの）。既定は
                           VW_PLUGINS_DIR、無ければ VW2026 のユーザフォルダ
       -From <dir>         展開済みのディレクトリから入れる（ダウンロードしない）
       -Zip <file>         手元の zip から入れる
       -Url <url>          この zip をダウンロードして入れる
-      -Tag <tag>          このリリース（既定 "stable"）からダウンロードして入れる
+      -Tag <tag>          このリリース（既定は最新のリリース）からダウンロードして入れる
       -Machine            機械可読な出力にする（installed-shell= / ok / error=）。
                           プラグイン側の vw-update.ps1 do-install が使う
       -Help               使い方
@@ -98,12 +98,12 @@ function Write-Note([string] $message) {
 
 function Show-Usage {
     Write-Host 'vw-install.ps1 — min-nano_structure を Vectorworks 2026 の Plug-Ins へ入れる'
-    Write-Host '  -Name <plugin>     min-nano_structure / min-nano_structureDev（既定は自動判定）'
+    Write-Host '  -Name <plugin>     min-nano_structure（以前の開発版は min-nano_structureDev。既定は自動判定）'
     Write-Host '  -PluginsDir <dir>  インストール先（既定: VW2026 のユーザフォルダ）'
     Write-Host '  -From <dir>        展開済みのディレクトリから入れる'
     Write-Host '  -Zip <file>        手元の zip から入れる'
     Write-Host '  -Url <url>         この zip を落として入れる'
-    Write-Host '  -Tag <tag>         このリリースから落として入れる（既定: stable）'
+    Write-Host '  -Tag <tag>         このリリースから落として入れる（既定: 最新のリリース）'
     Write-Host '  -Machine           機械可読な出力（installed-shell= / ok / error=）'
 }
 
@@ -283,8 +283,10 @@ function Resolve-Source([hashtable] $opt, [string] $tmp) {
     if (-not $zip) {
         $url = $opt.Url
         if (-not $url) {
-            $tag = if ($opt.Tag) { $opt.Tag } else { 'stable' }
-            try { $rel = Invoke-GH "releases/tags/$tag" }
+            # タグを指定しなければ最新のリリース（main の最新のビルド。GitHub の latest）。
+            $tag = if ($opt.Tag) { $opt.Tag } else { 'latest' }
+            $path = if ($opt.Tag) { "releases/tags/$($opt.Tag)" } else { 'releases/latest' }
+            try { $rel = Invoke-GH $path }
             catch { $script:LastError = "リリース '$tag' を取得できませんでした。"; return $null }
             $found = Get-ReleaseZip $rel $name
             if (-not $found) { $script:LastError = "リリース '$tag' に配布 zip が見つかりません。"; return $null }

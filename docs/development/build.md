@@ -4,11 +4,12 @@ CMake 3.20+ と、対象プラットフォームの **Vectorworks 2026 SDK** が
 `VW_SDK_DIR` を **`SDKLib` を含むフォルダ**に向けて渡します（`-DVW_SDK_DIR=...` また
 は環境変数）。
 
-ローカルの既定（`VW_BUILD_CHANNEL=both`）では**安定版と開発版の両方**をビルドします。
-開発版は同じソースを `VW_DEV_BUILD` 付きでコンパイルしたもので、名前に `Dev` が付き
-（`min-nano_structureDev.*`）、安定版と並べて入れられます。片方だけでよければ
-`-DVW_BUILD_CHANNEL=stable` / `dev` を渡します（CI は公開するチャンネルだけをビルドします）。
-下の成果物は安定版の名前で書いてあり、開発版も同じ場所に同じ形で出ます。
+ローカルの既定（`VW_BUILD_CHANNEL=both`）では **stable と dev の両方**をビルドします。
+dev は同じソースを `VW_DEV_BUILD` 付きでコンパイルしたもので（検算と、開発版の更新の流れを含む）、名前は
+stable と同じ `min-nano_structure` です。同じ名前なので、`both` では dev をビルドツリーの `dev/` に
+出します（下の成果物の場所の `build/` を `build/dev/` に読み替える）。片方だけでよければ
+`-DVW_BUILD_CHANNEL=stable` / `dev` を渡します（CI は公開する種類だけをビルドします。
+[チャンネルごとの挙動](auto-update/channels.md)）。
 
 ## macOS
 
@@ -100,16 +101,16 @@ CI では `build.yml` の `build-mac` / `build-windows` が版ごとの行列で
 `<name>-vw2025.vwlibrary.zip` / `<name>-vw2025.vlb.zip` です（中身の形とファイル名は 2026 と
 同じ）。**2025 用はリリースにはまだ載せません**（[CI](ci/README.md) の「ビルドとリリース」）。
 手で入れるときは、配布 zip を指定し、インストール先に 2025 の Plug-Ins を渡します
-（インストーラの既定は 2026 の Plug-Ins で、zip を指定しないと 2026 用の stable を
+（インストーラの既定は 2026 の Plug-Ins で、zip を指定しないと 2026 用の最新のリリースを
 ダウンロードします）:
 
 ```sh
-./vw-install.sh --zip min-nano_structureDev-vw2025.vwlibrary.zip \
+./vw-install.sh --zip min-nano_structure-vw2025.vwlibrary.zip \
   --plugins-dir "$HOME/Library/Application Support/Vectorworks/2025/Plug-Ins"
 ```
 
 ```pwsh
-powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Zip min-nano_structureDev-vw2025.vlb.zip `
+powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Zip min-nano_structure-vw2025.vlb.zip `
   -PluginsDir "$env:APPDATA\Nemetschek\Vectorworks\2025\Plug-Ins"
 ```
 
