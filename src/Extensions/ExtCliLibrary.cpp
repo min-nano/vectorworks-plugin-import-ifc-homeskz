@@ -75,6 +75,10 @@ namespace HomeskzIfcImport
 		void WriteLong(PluginLibraryArg& slot, int value)
 		{
 			slot.argType = kLongVarArgType;
+			// 値は SDK の C の構造体（PluginLibraryArg）の無名の共用体にあり、型は直前の argType で
+			// 示す（Vectorworks はその argType で読む）。共用体を避ける手段が無いので、この行だけ
+			// 規則を無効にする。
+			// NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 			slot.longValue = static_cast<Sint32>(value);
 		}
 
@@ -185,6 +189,10 @@ namespace HomeskzIfcImport
 		{
 			// **例外を Vectorworks へ戻さない。** 書き込みでも例外が出うる（メモリ不足）ので、
 			// それも捕捉して諦める。
+			//
+			// NOLINTBEGIN(bugprone-empty-catch): 書き込みを諦めて戻るのが**この場所では正しい**
+			// 振る舞い（Vectorworks のコールバックの中で、失敗を伝える先は status の欄しか無く、
+			// その書き込みが失敗している）。例外の握り潰しを禁じる規則をここだけ無効にする。
 			try
 			{
 				WriteString(status, cli::statusError("internal", "ツールの実行が例外で中断しました",
@@ -193,6 +201,7 @@ namespace HomeskzIfcImport
 			catch (...)
 			{
 			}
+			// NOLINTEND(bugprone-empty-catch)
 		}
 	}
 

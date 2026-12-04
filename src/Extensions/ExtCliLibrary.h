@@ -67,9 +67,11 @@ namespace HomeskzIfcImport
 		explicit CExtCliLibrary(CallBackPtr cbp);
 		~CExtCliLibrary() override;
 
-	protected:
-		// `.vwr` の VLIB リソースを開かせない（上記）。
+		// `.vwr` の VLIB リソースを開かせない（上記）。基底（VWExtensionVSFunctions）で public
+		// なので、可視性を揃える。
 		Uint32 Initialize() override;
+
+	protected:
 		// ルーチンは受け口のコンストラクタで登録する（上記）。
 		void InitRoutines() override;
 	};
