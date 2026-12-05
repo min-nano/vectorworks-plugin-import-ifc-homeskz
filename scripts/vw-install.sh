@@ -43,14 +43,14 @@
 # 置く側が「新しい版」の知識を持つのとちょうど対になっている。
 #
 # Usage:
-#   ./vw-install.sh                          # 最新の stable を入れる
-#   ./vw-install.sh --tag dev-feature-x      # そのプレリリースを入れる
-#   ./vw-install.sh --vw 2025                # Vectorworks 2025 向けの stable を入れる
+#   ./vw-install.sh                          # 最新のリリース（stable）を入れる
+#   ./vw-install.sh --tag dev-feature-x-12-abc1234  # そのプレリリースを入れる
+#   ./vw-install.sh --vw 2025                # Vectorworks 2025 向けの最新のリリースを入れる
 #   ./vw-install.sh --zip <file>             # 手元の zip から入れる
 #   ./vw-install.sh --from <dir> --machine   # 展開済みから入れる（vw-update.sh 用）
 #
 # Options:
-#   --name <plugin>      min-nano_structure / min-nano_structureDev（既定はアーカイブか
+#   --name <plugin>      min-nano_structure（以前の開発版は min-nano_structureDev。既定はアーカイブか
 #                        リリースのアセット名から判定する）
 #   --plugins-dir <dir>  Plug-Ins（またはプラグインのフォルダそのもの）。既定は
 #                        VW_PLUGINS_DIR、無ければ --vw の版のユーザフォルダ
@@ -61,7 +61,7 @@
 #   --from <dir>         展開済みのディレクトリから入れる（ダウンロードしない）
 #   --zip <file>         手元の zip から入れる
 #   --url <url>          この zip をダウンロードして入れる
-#   --tag <tag>          このリリース（既定 "stable"）からダウンロードして入れる
+#   --tag <tag>          このリリース（既定は最新のリリース）からダウンロードして入れる
 #   --machine            機械可読な出力にする（installed-shell= / ok / error=）。
 #                        プラグイン側の `vw-update.sh do-install` が使う
 #   -h | --help          使い方
@@ -138,18 +138,18 @@ usage() {
 	cat <<'USAGE'
 vw-install.sh — min-nano_structure を Vectorworks の Plug-Ins へ入れる（macOS）
 
-  ./vw-install.sh                       最新の stable を入れる
-  ./vw-install.sh --tag dev-feature-x   そのプレリリースを入れる
+  ./vw-install.sh                       最新のリリース（stable）を入れる
+  ./vw-install.sh --tag dev-feature-x-12-abc1234   そのプレリリースを入れる
   ./vw-install.sh --zip <file>          手元の zip から入れる
-  ./vw-install.sh --vw 2025             Vectorworks 2025 向けの stable を入れる
+  ./vw-install.sh --vw 2025             Vectorworks 2025 向けの最新のリリースを入れる
 
-  --name <plugin>      min-nano_structure / min-nano_structureDev（既定は自動判定）
+  --name <plugin>      min-nano_structure（以前の開発版は min-nano_structureDev。既定は自動判定）
   --vw <version>       対象の Vectorworks の版（2026 / 2025。既定: 2026）
   --plugins-dir <dir>  インストール先（既定: --vw の版のユーザフォルダ）
   --from <dir>         展開済みのディレクトリから入れる
   --zip <file>         手元の zip から入れる
   --url <url>          この zip を落として入れる
-  --tag <tag>          このリリースから落として入れる（既定: stable）
+  --tag <tag>          このリリースから落として入れる（既定: 最新のリリース）
   --machine            機械可読な出力（installed-shell= / ok / error=）
 USAGE
 }
@@ -427,9 +427,11 @@ prepare_source() { # -> 0 on success
 	if [ -z "$zip" ]; then
 		local url="$OPT_URL"
 		if [ -z "$url" ]; then
-			local tag="${OPT_TAG:-stable}"
+			# タグを指定しなければ最新のリリース（main の最新のビルド。GitHub の latest）。
+			local tag="${OPT_TAG:-latest}" path="releases/latest"
+			[ -z "$OPT_TAG" ] || path="releases/tags/$OPT_TAG"
 			local f
-			if ! f="$(api_get "releases/tags/$tag")"; then
+			if ! f="$(api_get "$path")"; then
 				fail "リリース '$tag' を取得できませんでした。"
 				return 1
 			fi

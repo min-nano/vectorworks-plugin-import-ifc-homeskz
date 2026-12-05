@@ -4,11 +4,12 @@ CMake 3.20+ と、対象プラットフォームの **Vectorworks 2026 SDK** が
 `VW_SDK_DIR` を **`SDKLib` を含むフォルダ**に向けて渡します（`-DVW_SDK_DIR=...` また
 は環境変数）。
 
-ローカルの既定（`VW_BUILD_CHANNEL=both`）では**安定版と開発版の両方**をビルドします。
-開発版は同じソースを `VW_DEV_BUILD` 付きでコンパイルしたもので、名前に `Dev` が付き
-（`min-nano_structureDev.*`）、安定版と並べて入れられます。片方だけでよければ
-`-DVW_BUILD_CHANNEL=stable` / `dev` を渡します（CI は公開するチャンネルだけをビルドします）。
-下の成果物は安定版の名前で書いてあり、開発版も同じ場所に同じ形で出ます。
+ローカルの既定（`VW_BUILD_CHANNEL=both`）では **stable と dev の両方**をビルドします。
+dev は同じソースを `VW_DEV_BUILD` 付きでコンパイルしたもので（検算と、開発版の更新の流れを含む）、名前は
+stable と同じ `min-nano_structure` です。同じ名前なので、`both` では dev をビルドツリーの `dev/` に
+出します（下の成果物の場所の `build/` を `build/dev/` に読み替える）。片方だけでよければ
+`-DVW_BUILD_CHANNEL=stable` / `dev` を渡します（CI は公開する種類だけをビルドします。
+[チャンネルごとの挙動](auto-update/channels.md)）。
 
 ## macOS
 
@@ -102,7 +103,7 @@ CI では `build.yml` の `build-mac` / `build-windows` が版ごとの行列で
 （[CI](ci/README.md) の「ビルドとリリース」）。名前の形と、アップデータが自分の版のものを
 選ぶ仕組みは[「Vectorworks の版ごとのアセット」](auto-update/versions.md)。
 
-手で入れるときはインストーラに版を渡します。2025 用の stable（`--tag` で dev も）を取得し、
+手で入れるときはインストーラに版を渡します。2025 用の最新のリリース（`--tag` で開発版も）を取得し、
 2025 の Plug-Ins へ入れます:
 
 ```sh

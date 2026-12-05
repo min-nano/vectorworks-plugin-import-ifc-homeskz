@@ -18,7 +18,7 @@
 //
 //	【登録名はこのプラグイン固有にする】同種の記号 PIO を提供する別のプラグインと同じ名前で登
 //	録すると、両方を入れた環境で衝突する。ユニバーサル名は "HomeskzColumnMark" にしてある
-//	（開発版は "HomeskzColumnMarkDev"。下記 kColumnMarkUniversalName）。
+//	（下記 kColumnMarkUniversalName）。
 //
 
 #pragma once
@@ -34,13 +34,9 @@ namespace HomeskzIfcImport
 	// PIO のユニバーサル名。**解析側が命令に載せる名前ではなく、描画側が
 	// CreateCustomObject へ渡す名前**なので、draw/ColumnMark と共有する。
 	//
-	// **安定版と開発版で名前を分ける**（理由は Extensions/ExtShearWall.h の
-	// kShearWallUniversalName と同じ。同じ名前だと安定版の取り込みが開発版の PIO を配置する）。
-#ifdef VW_DEV_BUILD
-	constexpr const char* kColumnMarkUniversalName = "HomeskzColumnMarkDev";
-#else
+	// **図面に保存された既存オブジェクトの同一性なので変更しない**（リリースとプレリリースで
+	// 同じ。src/BuildConfig.h）。
 	constexpr const char* kColumnMarkUniversalName = "HomeskzColumnMark";
-#endif
 
 	// パラメータのユニバーサル名。**draw/ColumnMark が書き込む名前とここが食い違うと setter
 	// は失敗を返さずに値を無視する**ので、定義はここ 1 か所。

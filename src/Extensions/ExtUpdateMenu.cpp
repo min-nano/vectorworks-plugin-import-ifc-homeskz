@@ -18,9 +18,9 @@ namespace HomeskzIfcImport
 	namespace
 	{
 		// Description of the menu command. The SResString entries ({resource,
-		// identifier}) point at strings in the plug-in's .vwr resource file;
-		// PLUGIN_VWR_ID differs between the stable and dev builds (BuildConfig.h)
-		// so each shows its own name（「…(みんなの構造設計支援)」/「…Dev)」）。
+		// identifier}) point at strings in the plug-in's .vwr resource file
+		// (PLUGIN_VWR_ID in BuildConfig.h). stable と dev は同じプラグインなので、
+		// 名前も同じ（「…(みんなの構造設計支援)」）。
 		//
 		// カテゴリは取り込みコマンドと**同じ "category"**（＝プラグイン名）を引く。
 		// このプラグインのコマンドはワークスペースの中で 1 か所にまとまっているのが
@@ -50,26 +50,16 @@ namespace HomeskzIfcImport
 	} // namespace
 } // namespace HomeskzIfcImport
 
-// 安定版と開発版は同時に読み込まれうるので、UUID とユニバーサル名は別にする。
+// UUID とユニバーサル名はリリースとプレリリースで同じ（プラグインは 1 つ。src/BuildConfig.h）。
 //
 // NOLINTBEGIN(misc-const-correctness)
-#ifdef VW_DEV_BUILD
-// UUID: e3be63e5-0d05-42c2-a11f-99fe1a458af0  (dev build)
-IMPLEMENT_VWMenuExtension(
-	/*Extension class*/ CExtMenuCheckUpdate,
-	/*Event sink*/ CCheckUpdateMenu_EventSink,
-	/*Universal name*/ PLUGIN_UPDATE_UNIVERSAL_NAME,
-	/*Version*/ 1,
-	/*UUID*/ 0xe3be63e5, 0x0d05, 0x42c2, 0xa1, 0x1f, 0x99, 0xfe, 0x1a, 0x45, 0x8a, 0xf0);
-#else
-// UUID: 034375de-a03d-41f2-9055-c211aa091d6d  (stable build)
+// UUID: 034375de-a03d-41f2-9055-c211aa091d6d
 IMPLEMENT_VWMenuExtension(
 	/*Extension class*/ CExtMenuCheckUpdate,
 	/*Event sink*/ CCheckUpdateMenu_EventSink,
 	/*Universal name*/ PLUGIN_UPDATE_UNIVERSAL_NAME,
 	/*Version*/ 1,
 	/*UUID*/ 0x034375de, 0xa03d, 0x41f2, 0x90, 0x55, 0xc2, 0x11, 0xaa, 0x09, 0x1d, 0x6d);
-#endif
 // NOLINTEND(misc-const-correctness)
 
 // ---------------------------------------------------------------------------

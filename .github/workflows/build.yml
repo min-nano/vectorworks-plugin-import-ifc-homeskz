@@ -87,7 +87,7 @@ jobs:
       # stable リリースを公開するので stable だけ。
       VW_BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'dev' || 'stable' }}
       # 上のチャンネルに対応するバンドル名（署名・検査・パッケージの各ステップが使う）。
-      VW_PLUGIN_NAME: ${{ github.event_name == 'pull_request' && 'min-nano_structureDev' || 'min-nano_structure' }}
+      VW_PLUGIN_NAME: min-nano_structure
 
     steps:
       - name: Checkout
@@ -290,7 +290,7 @@ jobs:
       BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       VW_BUILD_BRANCH: ${{ github.head_ref || github.ref_name }}
       VW_BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'dev' || 'stable' }}
-      VW_PLUGIN_NAME: ${{ github.event_name == 'pull_request' && 'min-nano_structureDev' || 'min-nano_structure' }}
+      VW_PLUGIN_NAME: min-nano_structure
 
     steps:
       - name: Checkout
@@ -733,9 +733,12 @@ jobs:
   # builds rather than inside them, so keeping it as a gate costs no extra time. Splitting this
   # out of the build jobs means neither platform publishes on its own, so there
   # is no create/attach race between them:
-  #   main -> refresh the rolling "stable" release with the min-nano_structure bundle.
-  #   PR   -> refresh a per-branch "dev-<branch>" prerelease with min-nano_structureDev.
-  # Rolling tags are deleted and recreated so they always point at this build.
+  #   main -> a release tagged 0.0.0-<short sha>, marked "latest".
+  #   PR   -> a prerelease tagged dev-<slug>-<PR number>-<short sha> (scripts/dev-tag.sh).
+  # Both carry the same plug-in (min-nano_structure); the tag alone tells a release
+  # from a prerelease (docs/development/auto-update/channels.md). A tag is never
+  # reused for another build, so each push adds a release; cleanup-dev-release.yml
+  # removes a pull request's prereleases when it closes.
   # 公開する対象が無い実行（フォーク PR / main 以外での workflow_dispatch・schedule）では、
   # 下の job-level if でジョブごとスキップする。
   release:
@@ -743,10 +746,10 @@ jobs:
 
     # 公開できる実行でだけジョブを起動する。公開に至る組み合わせは次の 2 つだけ
     # なので、ここで先に振り分ける:
-    #   - main への push / main での workflow_dispatch・schedule → stable リリース
-    #     （workflow_dispatch・schedule は stable-release-healthcheck.yml が stable の
+    #   - main への push / main での workflow_dispatch・schedule → リリース（0.0.0-<短い sha>）
+    #     （workflow_dispatch・schedule は stable-release-healthcheck.yml がリリースの
     #     取りこぼしを公開し直すときのもの）
-    #   - 同一リポジトリのブランチから出た PR → dev-<branch> プレリリース
+    #   - 同一リポジトリのブランチから出た PR → プレリリース（dev-<slug>-<PR 番号>-<短い sha>）
     # フォーク PR の GITHUB_TOKEN は読み取り専用でリリースを作れないため除外する。
     # ジョブがスキップされてもチェックの結論は skipped（＝失敗ではない）なので、
     # ブランチ保護や ci-wait の判定には影響しない。
@@ -781,6 +784,16 @@ jobs:
       PR_NUMBER: ${{ github.event.pull_request.number }}
 
     steps:
+      # Only the tag generator needs the repository (scripts/dev-tag.sh). Check it out
+      # BEFORE downloading the artifacts: actions/checkout cleans the workspace, which
+      # would delete dist/.
+      - name: Check out the tag generator
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/dev-tag.sh
+          sparse-checkout-cone-mode: false
+
       # Pull both build jobs' zips into a single dist/ folder. The macOS job
       # uploaded the ".vwlibrary.zip" bundle plus vw-install.sh / vw-uninstall.sh;
       # the Windows job the ".vlb.zip" module plus the .ps1 pair. After both
@@ -818,10 +831,10 @@ jobs:
       - name: List downloaded assets
         run: ls -l dist dist-vw2025
 
-      - name: Publish stable release (main)
+      - name: Publish release (main)
         # Runs on a push to main, and when stable-release-healthcheck.yml (scheduled
-        # or dispatched by hand) calls this workflow on main to republish a stable
-        # release that was missed.
+        # or dispatched by hand) calls this workflow on main to republish a release
+        # that was missed.
         # ジョブ側の if が「main への push / dispatch」か「同一リポジトリの PR」の
         # どちらかにすでに絞っているので、ここは PR かどうかで振り分けるだけでよい
         # （同じ条件を 2 か所に書かない）。
@@ -831,22 +844,24 @@ jobs:
         run: |
           set -euo pipefail
           short="${BUILD_SHA:0:7}"
+          tag="0.0.0-${short}"
           cat > notes.txt <<EOF
           channel=stable
           branch=main
           commit=${BUILD_SHA}
           built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           EOF
-          # Delete + recreate as one unit, attaching both platform assets at once
-          # (and the Vectorworks 2025 ones, under their version-tagged names —
-          # docs/development/auto-update/versions.md).
-          # A missed stable release can go unnoticed, so retry with a long backoff
-          # to ride out an extended GitHub API outage. If every attempt still
-          # fails, the scheduled stable-release-healthcheck.yml notices the drift
-          # and calls this workflow (workflow_call) on main to republish.
+          # タグはビルドごとに新しい（付け直さない）。同じコミットを公開し直す（ジョブの再実行・
+          # healthcheck）ときだけ同じタグになるので、そのときは消してから作り直す（中身は同じ）。
+          # 両プラットフォームのアセットを一度に載せ、Vectorworks 2025 のものは版の印を持つ
+          # 名前で並べる（docs/development/auto-update/versions.md）。
+          # A missed release can go unnoticed, so retry with a long backoff to ride
+          # out an extended GitHub API outage. If every attempt still fails, the
+          # scheduled stable-release-healthcheck.yml notices the drift and calls
+          # this workflow (workflow_call) on main to republish.
           publish() {
-            gh release delete stable --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
-            gh release create stable \
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+            gh release create "$tag" \
               "dist/min-nano_structure.vwlibrary.zip" \
               "dist/min-nano_structure.vlb.zip" \
               "dist-vw2025/min-nano_structure.vwlibrary-vw2025.zip" \
@@ -861,6 +876,16 @@ jobs:
               --notes-file notes.txt \
               --latest
           }
+          # **古いコミットを公開し直さない。** 古い実行を再実行すると、そのコミットが最新の
+          # リリース（--latest）になり、プラグインは古いビルドを「最新」として扱う。main が
+          # このコミットより先へ進んでいれば、新しいコミットの実行が公開するので、ここは何も
+          # しない。API の一時的な失敗（空）では止めない（取りこぼしは healthcheck が拾う
+          # が、公開しないことのほうが気付きにくい）。
+          head="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha 2>/dev/null || true)"
+          if [ -n "$head" ] && [ "$head" != "$BUILD_SHA" ]; then
+            echo "main has moved on to ${head}; not publishing the older ${BUILD_SHA}."
+            exit 0
+          fi
           if publish; then exit 0; fi
           attempts=1
           for delay in 30 60 120 300 600; do
@@ -869,7 +894,7 @@ jobs:
             attempts=$((attempts + 1))
             if publish; then exit 0; fi
           done
-          echo "::error::Failed to publish the stable release after $attempts attempts."
+          echo "::error::Failed to publish the release after $attempts attempts."
           exit 1
 
       - name: Publish dev prerelease (pull requests)
@@ -883,9 +908,9 @@ jobs:
           set -euo pipefail
           short="${BUILD_SHA:0:7}"
           branch="$BUILD_BRANCH"
-          # Sanitize the branch name into a tag-safe slug.
-          slug="$(printf '%s' "$branch" | tr '/:@ ' '----' | tr -c 'A-Za-z0-9._-' '-')"
-          tag="dev-${slug}"
+          tag="$(scripts/dev-tag.sh "$branch" "$PR_NUMBER" "$short")"
+          # プラグインの同梱スクリプトは本文の branch= でブランチを見分け、表示名
+          # "Dev: <branch> (<sha>)" を代わりに使う（scripts/vw-update.sh の dev_builds）。
           cat > notes.txt <<EOF
           channel=dev
           branch=${branch}
@@ -907,16 +932,26 @@ jobs:
             echo "PR #${PR_NUMBER} is no longer open; skipping dev prerelease publish to avoid orphaning it."
             exit 0
           fi
+          # **PR の先頭より古いコミットを公開しない。** 古い実行を再実行すると、そのブランチの
+          # 最新のプレリリースが古いコミットになり、プラグインは古いビルドへの「更新」を勧める
+          # （プラグインは一覧で先に現れたもの＝新しく作られたものをブランチの最新とする）。
+          # 新しいコミットの実行が公開するので、ここは何もしない。取得できなければ（空）止めない。
+          head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha 2>/dev/null || true)"
+          if [ -n "$head" ] && [ "$head" != "$BUILD_SHA" ]; then
+            echo "PR #${PR_NUMBER} has moved on to ${head}; not publishing the older ${BUILD_SHA}."
+            exit 0
+          fi
           # Dev builds are only used while actively working on a branch, so no
           # retry: if a transient GitHub API error fails this, just re-run the
-          # job manually. (The stable release, which could go unnoticed, does
-          # retry and has a scheduled health check.)
+          # job manually. (The release on main, which could go unnoticed, does
+          # retry and has a scheduled health check.) A re-run of the same commit
+          # makes the same tag, so drop that first (the content is the same).
           gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
           gh release create "$tag" \
-            "dist/min-nano_structureDev.vwlibrary.zip" \
-            "dist/min-nano_structureDev.vlb.zip" \
-            "dist-vw2025/min-nano_structureDev.vwlibrary-vw2025.zip" \
-            "dist-vw2025/min-nano_structureDev.vlb-vw2025.zip" \
+            "dist/min-nano_structure.vwlibrary.zip" \
+            "dist/min-nano_structure.vlb.zip" \
+            "dist-vw2025/min-nano_structure.vwlibrary-vw2025.zip" \
+            "dist-vw2025/min-nano_structure.vlb-vw2025.zip" \
             "dist/vw-install.sh" \
             "dist/vw-install.ps1" \
             "dist/vw-uninstall.sh" \

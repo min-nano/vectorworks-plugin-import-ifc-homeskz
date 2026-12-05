@@ -8,11 +8,13 @@
     "<name>.vwr" resource, so this script installs those flat files rather than a
     macOS ".vwlibrary" bundle.
 
-    Two channels, two separately-named plug-ins that can be installed at once:
+    One plug-in ("min-nano_structure.vlb"), two kinds of build that replace each
+    other (docs/development/auto-update/channels.md):
 
-      stable  -> "min-nano_structure.vlb"     from the rolling "stable" release (main).
-      dev     -> "min-nano_structureDev.vlb"  from a per-branch "dev-<branch>" prerelease;
-                 you pick which branch's build to install.
+      stable  -> the latest release (GitHub's "latest": the newest build of main,
+                 tagged 0.0.0-<sha>).
+      dev     -> a pull request's prerelease (tagged dev-<slug>-<PR>-<sha>); you pick
+                 which branch's newest build to install.
 
     The plug-in itself drives its own updates by invoking this same script (it is
     installed next to the .vlb, see src/Updater.cpp). The plug-in shows all of its
@@ -256,7 +258,7 @@ function Find-ZipUrl($release, [string] $name, [string] $suffix) {
 # 末尾での照合を残すのは、**名前が完全一致しなくても選び直す**ため。このスクリプトは
 # インストール済みの（＝古い）ものが走るので、アセット名を固定すると名前（プラグイン名）が
 # 変わった瞬間にアップデートの経路そのものが途切れる（利用者は手動でダウンロードするしか
-# なくなる）。1 つのリリースが持つ配布 zip はチャンネルと版ごとに 1 つだけで、版ごとの末尾が
+# なくなる）。1 つのリリースが持つ配布 zip は版ごとに 1 つだけで、版ごとの末尾が
 # 互いに他方の末尾にならない（Get-VersionedZipSuffix の注記）ので、取り違えは起きない。
 function Get-PluginZipUrl($release, [string] $name) {
     $url = Find-ZipUrl -release $release -name $name -suffix (Get-VersionedZipSuffix)
@@ -461,17 +463,71 @@ function Get-ReleaseBranch($rel) {
     return ''
 }
 
+# Get-DevBuildList: 開発版ビルド（タグが dev- で始まるプレリリース）を、**ブランチごとに最新の
+# 1 つだけ**、自分の版向けの配布 zip のあるもの（Get-PluginZipUrl）に限って返す（macOS 側の
+# scripts/vw-update.sh の dev_builds と同じ）。タグはビルドごとに新しく付く
+# （dev-<slug>-<PR 番号>-<短い sha>）ので、1 つのブランチに push の数だけプレリリースが並ぶ。
+# GitHub の一覧は新しいものから返るので、ブランチごとに最初に現れたものが最新である。
+# ブランチはリリース本文の branch= で見分け、無ければ表示名（"Dev: <branch> (<sha>)"）から
+# 取り出す。
+function Get-DevBuildList($rels) {
+    $seen = @{}
+    $builds = @()
+    foreach ($rel in $rels) {
+        # scripts/dev-tag.sh の形だけを開発版ビルドとする（以前の転がりタグ dev-<branch> は、
+        # 別の名前の開発版プラグイン min-nano_structureDev を配っていたので入れない）。
+        if ($rel.tag_name -cnotmatch '^dev-(.*-)?[0-9]+-[0-9a-f]{7}$') { continue }
+        $url = Get-PluginZipUrl $rel 'min-nano_structure'
+        if (-not $url) { continue }
+        $name = if ($rel.name) { $rel.name } else { $rel.tag_name }
+        $branch = Get-ReleaseBranch $rel
+        $key = $branch
+        if (-not $key -and $name -match '^Dev: (.*) \([0-9a-f]*\)$') { $key = $Matches[1] }
+        if (-not $key) { $key = $rel.tag_name }
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+        $builds += [pscustomobject]@{
+            Name   = $name
+            Commit = Get-Short $rel.target_commitish
+            Url    = $url
+            Branch = $branch
+        }
+    }
+    return , $builds
+}
+
+# Get-ReleaseList: リリースの一覧を**全ページ**返す（macOS 側の scripts/vw-update.sh の
+# dev_build_list と同じ）。1 ページ（100 件）で止めると、main への push ごとのリリースと PR への
+# push ごとのプレリリースが増えて、古いブランチのビルドが一覧から落ちる。上限は
+# 10 ページ（API の回数を限る）。最初のページが取れなければ Invoke-GH の例外をそのまま投げ、
+# 2 ページ目以降が取れなければそこまでを返す。
+function Get-ReleaseList {
+    $pages = 10
+    $all = @()
+    for ($page = 1; $page -le $pages; $page++) {
+        try { $rels = @(Invoke-GH "releases?per_page=100&page=$page") }
+        catch {
+            if ($page -eq 1) { throw }
+            break
+        }
+        $all += $rels
+        # 100 件に満たないページが最後のページ。
+        if ($rels.Count -lt 100) { break }
+    }
+    return , $all
+}
+
 function Invoke-QStable {
-    try { $rel = Invoke-GH 'releases/tags/stable' }
-    catch { Write-Output ('error=' + (Get-ApiError 'stable リリースを取得できませんでした。')); return }
+    try { $rel = Invoke-GH 'releases/latest' }
+    catch { Write-Output ('error=' + (Get-ApiError '最新のリリースを取得できませんでした。')); return }
 
     $latestFull = $rel.target_commitish
     $url = Get-PluginZipUrl $rel 'min-nano_structure'
-    if (-not $latestFull) { Write-Output 'error=stable リリースの情報が不完全です。'; return }
+    if (-not $latestFull) { Write-Output 'error=最新のリリースの情報が不完全です。'; return }
     # 自分の版向けのアセットが無い（2025 用を載せる前のリリースなど）。別の版のものは
     # 選ばない（Get-PluginZipUrl）ので、ここで止めて理由を伝える。
     if (-not $url) {
-        Write-Output "error=stable リリースに Vectorworks $VW_TARGET_VERSION 向けのビルドがありません。"
+        Write-Output "error=最新のリリースに Vectorworks $VW_TARGET_VERSION 向けのビルドがありません。"
         return
     }
 
@@ -481,23 +537,14 @@ function Invoke-QStable {
 }
 
 function Invoke-QDev {
-    try { $rels = Invoke-GH 'releases?per_page=100' }
+    try { $rels = Get-ReleaseList }
     catch { Write-Output ('error=' + (Get-ApiError 'リリース一覧を取得できませんでした。')); return }
 
-    Write-Output ("installed=" + (Get-InstalledCommit 'min-nano_structureDev'))
-    Write-Output ("installed-branch=" + (Get-InstalledBranch 'min-nano_structureDev'))
+    Write-Output ("installed=" + (Get-InstalledCommit 'min-nano_structure'))
+    Write-Output ("installed-branch=" + (Get-InstalledBranch 'min-nano_structure'))
 
-    foreach ($rel in $rels) {
-        if ($rel.tag_name -like 'dev-*') {
-            $url = Get-PluginZipUrl $rel 'min-nano_structureDev'
-            if ($url) {
-                $name = if ($rel.name) { $rel.name } else { $rel.tag_name }
-                # Only list builds that actually have a downloadable asset（自分の版向けの
-                # アセットが無いビルド——2025 用を載せる前のもの——も並べない）。
-                Write-Output ("build`t" + (Get-Short $rel.target_commitish) + "`t" + $name + "`t" +
-                              $url + "`t" + (Get-ReleaseBranch $rel))
-            }
-        }
+    foreach ($b in (Get-DevBuildList $rels)) {
+        Write-Output ("build`t" + $b.Commit + "`t" + $b.Name + "`t" + $b.Url + "`t" + $b.Branch)
     }
 }
 
@@ -527,8 +574,8 @@ function Invoke-DoInstall([string] $url, [string] $name) {
 # ---------------------------------------------------------------------------
 
 function Invoke-Stable {
-    try { $rel = Invoke-GH 'releases/tags/stable' }
-    catch { Write-Host ('エラー: ' + (Get-ApiError '安定版リリース (stable) を取得できませんでした。')) -ForegroundColor Red; return }
+    try { $rel = Invoke-GH 'releases/latest' }
+    catch { Write-Host ('エラー: ' + (Get-ApiError '最新のリリースを取得できませんでした。')) -ForegroundColor Red; return }
 
     $url = Get-PluginZipUrl $rel 'min-nano_structure'
     $latest = Get-Short $rel.target_commitish
@@ -550,25 +597,13 @@ function Invoke-Stable {
 }
 
 function Invoke-Dev {
-    try { $rels = Invoke-GH 'releases?per_page=100' }
+    try { $rels = Get-ReleaseList }
     catch { Write-Host ('エラー: ' + (Get-ApiError 'リリース一覧を取得できませんでした。')) -ForegroundColor Red; return }
 
-    $builds = @()
-    foreach ($rel in $rels) {
-        if ($rel.tag_name -like 'dev-*') {
-            $url = Get-PluginZipUrl $rel 'min-nano_structureDev'
-            if ($url) {
-                $builds += [pscustomobject]@{
-                    Name   = if ($rel.name) { $rel.name } else { $rel.tag_name }
-                    Commit = Get-Short $rel.target_commitish
-                    Url    = $url
-                }
-            }
-        }
-    }
+    $builds = Get-DevBuildList $rels
     if ($builds.Count -eq 0) { Write-Host '開発版ビルド (dev-*) がまだありません。対象ブランチを push してビルドを走らせてください。'; return }
 
-    Write-Host ("インストール済み: " + (Get-InstalledCommit 'min-nano_structureDev'))
+    Write-Host ("インストール済み: " + (Get-InstalledCommit 'min-nano_structure'))
     Write-Host '利用可能な開発版ビルド:'
     for ($i = 0; $i -lt $builds.Count; $i++) {
         Write-Host ("  [{0}] {1} ({2})" -f ($i + 1), $builds[$i].Name, $builds[$i].Commit)
@@ -582,7 +617,7 @@ function Invoke-Dev {
     }
 
     $b = $builds[$n - 1]
-    if (Install-Build $b.Url 'min-nano_structureDev') {
+    if (Install-Build $b.Url 'min-nano_structure') {
         Write-Host 'インストールしました。反映するには Vectorworks を再起動してください。' -ForegroundColor Green
     }
     else { Write-Host ("インストールに失敗しました: " + $script:LastError) -ForegroundColor Red }

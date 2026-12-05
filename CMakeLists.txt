@@ -105,16 +105,19 @@ option(VW_BUILD_TESTS "Build the unit tests" OFF)
 option(VW_ENABLE_COVERAGE "Instrument the tests for code coverage (gcov/llvm-cov)" OFF)
 option(VW_ENABLE_SANITIZERS "Build/run the tests under AddressSanitizer + UBSan" OFF)
 
-# Which plug-in channel(s) to build: "stable", "dev", or "both".
+# Which build kind(s) to build: "stable", "dev", or "both".
 #
-# The stable and dev plug-ins share every source file and differ only by the
-# VW_DEV_BUILD define, yet each build compiles the SDK-heavy translation units,
-# links, (on macOS) code-signs and packages a bundle independently. On any one
-# CI run only ONE channel is ever published — main publishes stable, a pull
-# request publishes dev — so building the other is pure waste. CI therefore
-# passes -DVW_BUILD_CHANNEL to build just the channel it will publish, halving
-# that per-target work. Local builds default to "both" so nothing changes for
-# developers, who may want to load both plug-ins side by side.
+# **There is one plug-in** ("min-nano_structure"): the same name, universal names,
+# UUIDs and bundle id for every build. main publishes a release and a pull request
+# publishes a prerelease, told apart only by the release tag
+# (docs/development/auto-update/channels.md). The two kinds differ only by the
+# VW_DEV_BUILD define, which a prerelease ("dev") build compiles in: the draw-time
+# verification (src/draw/Verify.h) and the dev-build update flow.
+# On any one CI run only ONE kind is ever published, so CI passes
+# -DVW_BUILD_CHANNEL to build just that one. "both" (the local default, and
+# ci-debug's build) compiles both so that each #ifdef VW_DEV_BUILD branch is
+# type-checked; the dev build then goes to the "dev/" folder of the build tree,
+# because both have the same file names.
 set(VW_BUILD_CHANNEL
 	"both"
 	CACHE STRING "Which plug-in channel(s) to build: stable, dev, or both")
@@ -567,14 +570,16 @@ if(VW_BUILD_PLUGIN)
 		endif()
 	endfunction()
 
-	# add_vw_plugin(<target> <output-name> <bundle-id> <channel> [DEV])
+	# add_vw_plugin(<target> <output-name> <bundle-id> <channel> [DEV] [OUTPUT_DIR <dir>])
 	#
 	# Defines one loadable plug-in ("<output-name>.vwlibrary" bundle on macOS,
-	# "<output-name>.vlb" module on Windows). The same sources build both the stable
-	# and dev plug-ins; passing DEV compiles them with VW_DEV_BUILD so the plug-in
-	# takes on its dev identity (see src/BuildConfig.h). Each plug-in packages its
-	# own "<output-name>.vwr" resource, whose base name must match the identifier
-	# returned by DefaultPluginVWRIdentifier().
+	# "<output-name>.vlb" module on Windows). The same sources and the same identity
+	# build both kinds; passing DEV compiles them with VW_DEV_BUILD (the prerelease
+	# build's extra features, not a different identity. src/BuildConfig.h). The
+	# plug-in packages "<output-name>.vwr", whose base name must match the identifier
+	# returned by DefaultPluginVWRIdentifier(). OUTPUT_DIR puts the module and its
+	# side files in another folder (the dev build of a "both" build, whose file names
+	# are the same as the stable build's).
 	function(
 		add_vw_plugin
 		target
@@ -584,9 +589,19 @@ if(VW_BUILD_PLUGIN)
 		cmake_parse_arguments(
 			ARG
 			"DEV"
-			""
+			"OUTPUT_DIR"
 			""
 			${ARGN})
+
+		# **dev の殻は同じソースでも別の殻とする。** VW_DEV_BUILD で更新の流れなどが変わるので、
+		# stable と dev を入れ替えたときは再起動が要る。両者は同じフォルダへ入るので、殻の ID が
+		# 同じだと本体だけを入れ替えて済ませてしまう（src/UpdaterParse.h の
+		# NeedsRestartAfterInstall）。この関数の中の VW_SHELL_ID（コンパイル定義・Info.plist・
+		# 控えのファイル）は全てこの値になるので、それらを作る前（vw_apply_sdk_module の前）に決める。
+		if(ARG_DEV)
+			string(SHA256 vw_dev_shell_digest "${VW_SHELL_ID}:dev")
+			string(SUBSTRING "${vw_dev_shell_digest}" 0 12 VW_SHELL_ID)
+		endif()
 
 		# --- 殻 ------------------------------------------------------------------
 		# MODULE: a plug-in loaded at run time, not linked against. On macOS this
@@ -619,6 +634,16 @@ if(VW_BUILD_PLUGIN)
 					   BUNDLE FALSE
 					   PREFIX ""
 					   SUFFIX ".vwpayload")
+		if(ARG_OUTPUT_DIR)
+			# 殻と本体の両方を OUTPUT_DIR へ（Windows のインポートライブラリも、stable の
+			# ものと同じ名前なので同じく移す）。$<1:…> は複数構成のジェネレータ（Visual
+			# Studio）が構成ごとのフォルダを足さないようにするため。
+			set_target_properties(
+				${target} ${payload_target}
+				PROPERTIES LIBRARY_OUTPUT_DIRECTORY "$<1:${ARG_OUTPUT_DIR}>"
+						   RUNTIME_OUTPUT_DIRECTORY "$<1:${ARG_OUTPUT_DIR}>"
+						   ARCHIVE_OUTPUT_DIRECTORY "$<1:${ARG_OUTPUT_DIR}>")
+		endif()
 		vw_apply_sdk_module(${payload_target} ${VW_PAYLOAD_SOURCES})
 
 		# The SDK-free Phase-1 code (core/ + parse/). **殻はこれをリンクしない**——
@@ -637,11 +662,12 @@ if(VW_BUILD_PLUGIN)
 			# Fill in a per-target Info.plist from the shared template. The channel
 			# placeholder is deliberately NOT called VW_BUILD_CHANNEL: that name is
 			# the cache option above, whose domain includes "both", while the plist
-			# records the single channel THIS target belongs to ("stable"/"dev").
+			# records the single build kind THIS target is ("stable"/"dev").
 			set(VW_BUNDLE_NAME "${output_name}")
 			set(VW_BUNDLE_ID "${bundle_id}")
 			set(VW_PLUGIN_CHANNEL "${channel}")
-			# VW_BUILD_BRANCH / VW_BUILD_VERSION / VW_SHELL_ID come from the parent scope.
+			# VW_BUILD_BRANCH / VW_BUILD_VERSION come from the parent scope (VW_SHELL_ID is
+			# this function's: the dev value above for a dev build).
 			set(plist "${CMAKE_CURRENT_BINARY_DIR}/${target}-Info.plist")
 			configure_file("${CMAKE_CURRENT_SOURCE_DIR}/src/Module-Info.plist.in" "${plist}" @ONLY)
 
@@ -713,19 +739,19 @@ if(VW_BUILD_PLUGIN)
 			# "<name>.commit" file next to the module. The updater reads it to tell
 			# which build is installed (the mac side reads VWBuildCommit from the
 			# plist instead). Written at configure time from the parent-scope stamp.
-			set(commit_file "${CMAKE_CURRENT_BINARY_DIR}/${output_name}.commit")
+			set(commit_file "${CMAKE_CURRENT_BINARY_DIR}/${target}.commit")
 			file(WRITE "${commit_file}" "${VW_BUILD_VERSION}\n")
 			# ブランチも同じやり方で控える（mac 側は Info.plist の VWBuildBranch）。
 			# **別のブランチのビルドへ乗り換えたことを覚えている唯一の場所**で、殻に
 			# コンパイルされた VW_BUILD_BRANCH は本体だけを入れ替えたあと前のブランチを
 			# 名乗ったままになる（src/UpdaterParse.h の ResolveCurrentDevBuild と、
 			# scripts/vw-update.ps1 の Get-InstalledBranch）。
-			set(branch_file "${CMAKE_CURRENT_BINARY_DIR}/${output_name}.branch")
+			set(branch_file "${CMAKE_CURRENT_BINARY_DIR}/${target}.branch")
 			file(WRITE "${branch_file}" "${VW_BUILD_BRANCH}\n")
 			# 殻の ID も同じやり方で控える。**「本体だけ入れ替えれば済むか」をアップデータが
 			# 判断する材料**で、mac 側は Info.plist の VWShellId から読む
 			# （scripts/vw-update.ps1 の Get-InstalledShellId と対）。
-			set(shell_id_file "${CMAKE_CURRENT_BINARY_DIR}/${output_name}.shell-id")
+			set(shell_id_file "${CMAKE_CURRENT_BINARY_DIR}/${target}.shell-id")
 			file(WRITE "${shell_id_file}" "${VW_SHELL_ID}\n")
 			add_custom_command(
 				TARGET ${target}
@@ -748,10 +774,10 @@ if(VW_BUILD_PLUGIN)
 		endif()
 	endfunction()
 
-	# Stable plug-in (from main) and dev plug-in (from feature/PR branches). Both
-	# can be installed and loaded at the same time. VW_BUILD_CHANNEL selects which
-	# to build; CI narrows this to the single channel it will publish (see the
-	# option's definition above), while a local "both" builds the pair.
+	# The release build (from main) and the prerelease build (from pull requests) of
+	# the one plug-in. VW_BUILD_CHANNEL selects which to build; CI narrows this to the
+	# single kind it will publish (see the option's definition above), while a local
+	# "both" builds the pair, the dev one in "dev/".
 	if(NOT VW_BUILD_CHANNEL MATCHES "^(stable|dev|both)$")
 		message(FATAL_ERROR "VW_BUILD_CHANNEL must be 'stable', 'dev' or 'both' "
 							"(got '${VW_BUILD_CHANNEL}').")
@@ -761,12 +787,18 @@ if(VW_BUILD_PLUGIN)
 		add_vw_plugin(MinNanoStructure "min-nano_structure" "io.github.min-nano.structure" "stable")
 	endif()
 	if(VW_BUILD_CHANNEL STREQUAL "dev" OR VW_BUILD_CHANNEL STREQUAL "both")
+		set(_vw_dev_output_dir "")
+		if(VW_BUILD_CHANNEL STREQUAL "both")
+			set(_vw_dev_output_dir "${CMAKE_CURRENT_BINARY_DIR}/dev")
+		endif()
 		add_vw_plugin(
 			MinNanoStructureDev
-			"min-nano_structureDev"
-			"io.github.min-nano.structure-dev"
+			"min-nano_structure"
+			"io.github.min-nano.structure"
 			"dev"
-			DEV)
+			DEV
+			OUTPUT_DIR
+			"${_vw_dev_output_dir}")
 	endif()
 
 endif() # VW_BUILD_PLUGIN
