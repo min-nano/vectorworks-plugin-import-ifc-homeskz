@@ -19,6 +19,15 @@
 stable と dev を並べて入れることはできません（同じ名前なので置き換わります）。dev を試した後に
 stable へ戻すには、stable を入れ直します。
 
+**Vectorworks 2026 と 2025 のどちらでも使えます。** 同じリリースに版ごとの配布 zip が
+並んでいます（2026 用は `min-nano_structure.vwlibrary.zip` / `min-nano_structure.vlb.zip`、
+2025 用は `min-nano_structure.vwlibrary-vw2025.zip` / `min-nano_structure.vlb-vw2025.zip`）。
+**使っている Vectorworks の版のものを入れてください**——別の版のものは読み込まれません。
+下のインストーラは `--vw 2025`（Windows は `-Vw 2025`）で 2025 用を選びます。一度入れれば、
+「アップデータを確認」は自分の版のものだけを取りに行きます
+（[「アップデート」](update.md)）。以下のパスの `2026` は、2025 なら `2025` に読み替えて
+ください。
+
 ## 置き場所: プラグインは自分のフォルダを 1 つ持つ
 
 配布物は **`Plug-Ins` の直下ではなく、プラグイン名のフォルダ**に入ります。
@@ -59,18 +68,20 @@ stable へ戻すには、stable を入れ直します。
 ```sh
 # --- macOS -------------------------------------------------------------------
 curl -fsSLO https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases/latest/download/vw-install.sh
-bash vw-install.sh                       # 最新の stable を入れる
-bash vw-install.sh --tag dev-<slug>-<PR 番号>-<短い sha>  # 開発版（プレリリースのタグ）を入れる
+bash vw-install.sh                       # 最新の stable を入れる（Vectorworks 2026）
+bash vw-install.sh --vw 2025             # Vectorworks 2025 向けの最新の stable を入れる
+bash vw-install.sh --tag dev-<slug>-<PR 番号>-<短い sha>  # 開発版（プレリリースのタグ）を入れる（2025 なら --vw 2025 も付ける）
 ```
 
 ```pwsh
 # --- Windows -----------------------------------------------------------------
 iwr -UseBasicParsing -OutFile vw-install.ps1 `
   https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases/latest/download/vw-install.ps1
-powershell -ExecutionPolicy Bypass -File vw-install.ps1
+powershell -ExecutionPolicy Bypass -File vw-install.ps1            # Vectorworks 2026
+powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Vw 2025   # Vectorworks 2025
 ```
 
-インストール先は Vectorworks 2026 のユーザフォルダ内の
+インストール先は Vectorworks 2026（`--vw 2025` なら 2025）のユーザフォルダ内の
 `Plug-Ins/min-nano_structure/`（stable も dev も同じ）です。別の場所に
 入れたいときは `--plugins-dir <パス>`（Windows は `-PluginsDir <パス>`）で `Plug-Ins` に
 あたる場所を指定してください
@@ -93,7 +104,9 @@ powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano_structu
 
 `--name`（Windows は `-Name`）を省くと、`Plug-Ins` の中で見つかったものを 1 つだけ
 取り除きます（以前の開発版 `min-nano_structureDev` も残っているときは、どちらを消すか名前で
-指定してください）。
+指定してください）。アンインストーラの既定の場所は Vectorworks 2026 の `Plug-Ins` です。
+2025 から取り除くときは `--plugins-dir`（Windows は `-PluginsDir`）で 2025 の `Plug-Ins` を
+指定してください。
 
 以下は、zip を自分で展開して置く**手作業の手順**です。
 

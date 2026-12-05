@@ -45,10 +45,12 @@
   チェック名が従来どおり `build-mac` / `build-windows`、2025 の行は `build-mac (VW 2025)` /
   `build-windows (VW 2025)` です。2025 の行は 2025 の SDK と `-DVW_TARGET_VERSION=2025` で
   ビルドし（[Vectorworks 2025 向けのビルド](../build.md#vectorworks-2025-向けのビルド)）、
-  成果物を artifact（`vwlibrary-zips-vw2025` / `vlb-zips-vw2025`）に上げるだけで、
-  **リリースには載せません**（インストール済みのアップデータは版を区別せずにアセットを
-  選ぶため）。`release` は 2025 の行も `needs` で待つので、2025 でビルドできない変更は
-  リリースもされません。clang-tidy は 2026 の SDK でだけ走らせます。
+  成果物を artifact（`vwlibrary-zips-vw2025` / `vlb-zips-vw2025`）に上げます。`release` は
+  それを 2026 用と**同じリリースに版の印を持つ名前**（`<name>.vwlibrary-vw2025.zip` /
+  `<name>.vlb-vw2025.zip`）で並べます（名前の形とアップデータの選び方は
+  [「Vectorworks の版ごとのアセット」](../auto-update/versions.md)）。`release` は 2025 の行も
+  `needs` で待つので、2025 でビルドできない変更はリリースもされません。clang-tidy は
+  2026 の SDK でだけ走らせます。
 - SDK は一度だけダウンロードし、（トリミングした）SDK を**キャッシュ**するので、大きな
   zip は以降の実行で再ダウンロードされません。強制的に再ダウンロードするには
   `VW_SDK_CACHE_KEY` を上げます。値はプラットフォームと版ごとに 1 つですが（2025 の
@@ -70,7 +72,9 @@
     `scripts/dev-tag.sh` が作る。トークンで公開できないフォーク PR では `release` ジョブごと
     スキップされます）。
   - どちらも資産は `min-nano_structure.vwlibrary.zip` + `min-nano_structure.vlb.zip`（stable と dev は
-    同じプラグインで、タグで区別する。[チャンネルごとの挙動](../auto-update/channels.md)）。
+    同じプラグインで、タグで区別する。[チャンネルごとの挙動](../auto-update/channels.md)）と、
+    Vectorworks 2025 用の `min-nano_structure.vwlibrary-vw2025.zip` +
+    `min-nano_structure.vlb-vw2025.zip`（[Vectorworks の版ごとのアセット](../auto-update/versions.md)）。
   - どちらのリリースにも、ほかにインストーラとアンインストーラ（`vw-install.sh` /
     `vw-install.ps1` / `vw-uninstall.sh` / `vw-uninstall.ps1`）を単独のアセットとして
     添付します（手動インストールの入口。[配置の仕組み](../auto-update/installer.md)）。
