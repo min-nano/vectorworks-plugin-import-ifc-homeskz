@@ -10,14 +10,14 @@
 
 **構造設計に使う機能をまとめて収める**、VectorWorks 2026 用の **C++ SDK 製ネイティブ
 プラグイン**です。表示名は**みんなの構造設計支援**、ファイル名・フォルダ名は
-`min-nano_structure`（dev ビルドは `…Dev`）。**機能ごとにプラグインを分けず、この 1 つへ
+`min-nano_structure`（本番のリリースも PR のプレリリース（dev ビルド）も同じ名前で、タグで区別する。
+`docs/development/auto-update/channels.md`）。**機能ごとにプラグインを分けず、この 1 つへ
 コマンドと PIO を追加していきます。**
 
 | 入口 | 種類 | 概要 |
 | --- | --- | --- |
 | IFC (ホームズ君) 取り込み… | メニュー | **ホームズ君構造EX** の木造軸組 IFC をパースし、ネイティブオブジェクトへ変換して配置する（主機能） |
 | アップデータを確認 (みんなの構造設計支援) | メニュー | 新しいビルドの確認と入れ替え |
-| MCP ブリッジを表示… (Dev) | メニュー（**dev だけ**） | ローカルの Claude Code と Vectorworks をつなぐパレット。図面・診断ログ・実機テストの報告を読み出し、要求に応じて実機テスト・更新・再起動を実行する |
 | 柱記号 / 耐力壁 | PIO | 取り込みが置くプラグインオブジェクト |
 
 ## ドキュメントの分担
@@ -25,7 +25,7 @@
 | ファイル | 中身 |
 | --- | --- |
 | `README.md`（目次）＋ `docs/user-guide/` | 利用者向け。何をするか・取り込むもの・使い方・インストール・アップデート・既知の制限 |
-| `docs/DEVELOPMENT.md`（目次）＋ `docs/development/` | 開発ガイド。ソースの構成・**置き場所の一覧**・ビルド・テスト・lint・CI（待ち方・デバッグ）・自動レビュー・MCP ブリッジ・実機テスト・自動アップデート |
+| `docs/DEVELOPMENT.md`（目次）＋ `docs/development/` | 開発ガイド。ソースの構成・**置き場所の一覧**・ビルド・テスト・lint・CI（待ち方・デバッグ）・自動レビュー・自動アップデート |
 | `docs/DEV-NOTES.md`（目次）＋ `docs/dev-notes/` | 開発メモ。設計の考え方（`design/`）・ホームズ君 IFC の癖・打ち切った調査・実装の経緯（`milestones/`。M0〜） |
 | [SDK リファレンス](https://github.com/min-nano/vectorworks-developer-sdk-reference)の `Findings/` | **VW SDK の実測知見**（実機でしか判明しない落とし穴・SDK に無い／機能しない API・SDK 側の打ち切った調査）。別リポジトリ |
 | `tests/README.md`（目次）＋ `docs/development/testing/` | テストの一覧・方針・テストしていないもの |
@@ -49,10 +49,7 @@
 | 触るところ | 読む節 |
 | --- | --- |
 | 共有する定数・述語・ヘルパーを追加する／探す | `docs/development/placement-index.md`（置き場所の一覧） |
-| 実機テスト（`draw/Feedback`・`core/FeedbackSession`・`core/FeedbackScratch`・`parse/Feedback`） | `docs/development/live-test/design-rules.md`（設計の決めごと）・一時ファイルの片付けは `scratch-files.md` |
-| ローカルの Claude Code から実機確認を回す（MCP の `vw_run_test` / `vw_test_report` / `vw_update` / `vw_restart`） | `docs/development/live-test/local-session-setup.md`（準備）・`running.md`（回し方） |
 | 自動アップデート（`src/Updater*`・`scripts/vw-update.*` / `vw-install.*` / `vw-uninstall.*` / `vw-token.*`） | `docs/development/auto-update/`（`README.md` から） |
-| MCP ブリッジ（`core/Bridge`・`draw/McpBridge`・`ExtMcpPalette`・`scripts/mcp/`・`.mcp.json`） | `docs/development/mcp-bridge.md` |
 | CI を待つ・`ci-debug` を使う | `docs/development/ci/ci-wait.md`・`ci-debug.md` |
 | 自動レビュー（`ci.yml` が呼ぶ `review.yml`・`review-draft.yml`・`scripts/review/`） | `docs/development/ci/pr-review.md` |
 | 実機での確認のしかた | `docs/dev-notes/live-verification.md`（実機確認の作法） |
@@ -96,14 +93,12 @@
    依らない作業を進める）。本リポジトリの `ci-debug` の `sdk-grep` / `sdk-ls` は、`Findings/`
    に載っている宣言をコピーするときだけ使う。
 
-8. **利用者のものを消すコードは 3 か所だけで、歯止めを緩めない。** アンインストーラ
-   （`scripts/vw-uninstall.*`。フォルダ名が一致し中に殻があるときだけ消す）と、実機テストの
-   図面を保存せずに閉じるところ（`draw/Feedback` の `CloseOwnedDocuments`。`CloseDocument` は
-   確認なしに変更を捨てるので、閉じる相手は `core/FeedbackSession` の `isOwnedTestDocument`
-   が限定する——名前で記録され、一時ファイルの置き場の中にある自分の図面だけ。M39）と、
-   実機テストの一時ファイルの片付け（`core/FeedbackScratch` の `removeScratchDir`。PR が
-   閉じたブランチか、MCP の占有を解くときに実機テストを終えたブランチ（M42）の、目印のある
-   フォルダだけ消す）。どれも回帰テストで押さえてあり、安全弁を緩める方向へ変えない。
+8. **利用者のものを消すコードはアンインストーラだけで、歯止めを緩めない。**
+   アンインストーラ（`scripts/vw-uninstall.*`）はフォルダ名が一致し中に殻があるときだけ消す。
+   回帰テストで押さえてあり、安全弁を緩める方向へ変えない。消すコードを新しく書くなら、
+   消してよい相手を名指しで限定し（例えば `CloseDocument` は確認なしに変更を捨てる。SDK
+   リファレンス Findings「Documents」）、その安全弁を回帰テストで押さえ、ここへ加える
+   （M39〜M44 の実機テストが持っていた 2 か所は M45 で実機テストごと削除した）。
 
 ## アーキテクチャ: 2 フェーズ分離
 
@@ -176,7 +171,7 @@ VectorWorks ──読み込む──▶ 殻 <name>.vwlibrary / .vlb   … 起動
 
 | | 入るもの | 入れないもの |
 | --- | --- | --- |
-| **殻**（`src/ModuleMain.cpp` / `src/Extensions/` / `src/Updater*` / `src/Payload{Host,Session}.*`） | VectorWorks に**アドレスを保持される**ものの**登録**（メニュー・PIO・パレットの `SMenuDef` / `SParametricDef` / パラメータ定義 / UUID）・本体の読み込み・**自動アップデート**（本体を置き換える処理が本体の中にあると、実行中の自身を置き換えることになる）・**MCP から要求された更新と再起動**（本体は自身をアンロードできない。`Extensions/ExtMcpPalette`） | **これ以外の実処理**。解析・描画・PIO の作図は置かない。パレットは判断を持たない（JS は殻を呼び出して返った文言を表示するだけ。更新の判断は `src/UpdaterFlow.cpp`） |
+| **殻**（`src/ModuleMain.cpp` / `src/Extensions/` / `src/Updater*` / `src/Payload{Host,Session}.*`） | VectorWorks に**アドレスを保持される**ものの**登録**（メニュー・PIO・パレットの `SMenuDef` / `SParametricDef` / パラメータ定義 / UUID）・本体の読み込み・**自動アップデート**（本体を置き換える処理が本体の中にあると、実行中の自身を置き換えることになる） | **これ以外の実処理**。解析・描画・PIO の作図は置かない（更新の判断も `src/UpdaterFlow.cpp` に置き、入口は呼ぶだけ） |
 | **本体**（`src/payload/` / `src/draw/` / `src/parse/` / `src/core/`） | それ以外すべて（両フェーズまるごと） | 登録の定義（`.vwr` の文字列を引くもの）。本体は `.vwr` を持たない |
 
 - **殻に実処理を追加すると、そこを直すたびに利用者へ再起動を強いる**ことになり、ホットリロードの
@@ -256,15 +251,14 @@ VectorWorks ──読み込む──▶ 殻 <name>.vwlibrary / .vlb   … 起動
 - **GitHub のトークンの在り処**は `scripts/vw-token.{sh,ps1}` だけで、GitHub を読む側にも
   必ず付ける（認証なしは IP ごとに 1 時間 60 回。M27 で M24 の往復の確認がこの上限に達した）。
 
-### 本番の取り込みコマンドに実機テストを書かない
+### 本番の取り込みコマンドにほかの入口の都合を書かない
 
-実機テスト（図面の用意・報告）を書いてよいのは dev だけの MCP の `vw_run_test` が呼ぶ
-`draw/Feedback` の `runTestRound` だけで、`draw/ImportCommand` と
+取り込みの入口が増えても（今後の CLI の `import_ifc` など）、その入口の都合（ダイアログを
+出さない・条件を外から受け取る・結果を値で返す）は入口の側に書き、`draw/ImportCommand` と
 `Extensions/ExtMenu` には 1 行も書かない。`#ifdef VW_DEV_BUILD` で囲っても制御フローは本番の
-入口に残るので、囲えばよいとも考えない。両者が共有してよいのは**描画するところ**
-（`draw/ImportRun` の `runImportRound`）だけ（M25）。人が手で確かめるときは本番の
-取り込みを使う（実機テストのメニューは M43 で削除した）。そのほかの決めごとは
-`docs/development/live-test/design-rules.md`（実機テストの設計の決めごと）。
+入口に残るので、囲えばよいとも考えない。入口どうしが共有してよいのは**描画するところ**
+（`draw/ImportRun` の `runImportRound`）だけ（M25。当時のもう 1 つの入口だった実機テストは
+M45 で廃止した）。
 
 ## C++ コード規約
 
@@ -292,7 +286,8 @@ VectorWorks ──読み込む──▶ 殻 <name>.vwlibrary / .vlb   … 起動
   `className`）。意味は各構造体の doc コメントに書く。
 - **ユニバーサル名と拡張機能 UUID は付け替えない**（コマンド・PIO の同一性そのもので、付け替えると
   ワークスペースからコマンドが消え、図面上の既存オブジェクトが孤児になる）。一覧は
-  `docs/development/identifiers.md`（プラグイン識別子）。
+  `docs/development/identifiers.md`（プラグイン識別子）。唯一の例外は、開発版の識別子を本番のものに
+  揃えたこと（PR #226。同ページ）。
 
 ### 幾何の型
 
@@ -341,7 +336,7 @@ VectorWorks ──読み込む──▶ 殻 <name>.vwlibrary / .vlb   … 起動
 `draw/` は書いた値（ストーリバウンドの record・PIO のパラメータ・パス）を**書いた直後に読み
 戻して命令と照合し**、食い違いを診断ログへ記録する。利用者には不要なので
 **`#if VW_DRAW_VERIFY` で囲み、dev ビルドにだけコンパイルする**（`src/draw/Verify.h`）。
-これは実機テストで描画結果の破綻を数値から追跡するための補助の仕組みである。
+これは実機での確認で描画結果の破綻を数値から追跡するための補助の仕組みである。
 
 囲むかどうかの基準はひとつ——**「除外したら利用者の描画結果が変わるか」**。
 
@@ -376,7 +371,7 @@ VectorWorks ──読み込む──▶ 殻 <name>.vwlibrary / .vlb   … 起動
      **迷ったら下書き。**
    * **本番（ready for review）で作る**: それ以外（下記 5）。
 2. **下書きの間は自動レビューが走らない**（使用量を消費するので、差分が動く段階では回さない）。
-   CI と dev ビルドは走るので、実機テストはそのまま回せる。下書きの間に Claude が頼まれずに
+   CI と dev ビルドは走るので、実機確認はそのまま行える。下書きの間に Claude が頼まれずに
    `/code-review` 等を回すこともしない。
 3. **下書きを本番へ昇格させるのは「マージしたい状態」になってから**——実機確認が済んだ
    （ユーザーが「確認できた」と言った）・設計判断が決着した・CI が green。GitHub MCP の
@@ -390,7 +385,7 @@ VectorWorks ──読み込む──▶ 殻 <name>.vwlibrary / .vlb   … 起動
    * **指摘を退ける（意図した挙動である）なら、理由を返信してスレッドを解決するか、コメントを
      非表示にする。** 退けた指摘は次の再レビューで再掲されない。
 4. **実描画が変わる変更（`draw/` を含む PR）は、ユーザーが実機で「確認できた」と言うまで
-   マージしない。** CI green もレビューの承認も、実機テストの件数が揃ったことも実機確認の代わりには
+   マージしない。** CI green もレビューの承認も、診断ログの件数が揃ったことも実機確認の代わりには
    ならない（命令の数が合っていても描画結果が破綻していることは普通にある）。確認前にマージすると、
    不具合が出たときにどの変更が原因か切り分けられなくなる。
 5. **実機確認の要らない変更は CI green（＋レビュー）でマージしてよい**——`core/` `parse/` だけ・
@@ -398,40 +393,19 @@ VectorWorks ──読み込む──▶ 殻 <name>.vwlibrary / .vlb   … 起動
 6. **コミットメッセージ**には Claude セッション URL（`https://claude.ai/code/session_<ID>`）を
    入れる。
 
-## ローカルセッションでの実機確認（MCP）
+## 実機確認の回し方
 
-実機確認は**ローカルの Claude Code セッション**が MCP ブリッジ越しに回す。リポジトリ直下の
-`.mcp.json` が `scripts/mcp/vw-mcp-server.py` を登録するので、リポジトリで Claude Code を
-起動すればツールが使える。ブリッジは**開発版のプラグインにだけ**ある（M38。M37 までの
-「dev ビルドが結果を PR へ投稿し、パレットが新しいビルドを入れて取り込み直す」往復は
-廃止した）。
+実機確認は**人が本番の取り込みで**行う（M45 で MCP ブリッジを廃止した）。1 周の流れは
+**push → `scripts/ci-wait.sh` で dev ビルドを待つ → 人が「アップデータを確認」で入れる（殻まで
+変わったときは再起動を求められる）→ 指定の IFC（`tests/fixtures/`）・テンプレート
+（`tests/fixtures/Default_<版>.sta`。Vectorworks の版に合わせて `Default_2025.sta` か
+`Default_2026.sta`）・設定で取り込む → 人が完了ダイアログのログと所見をチャットへ
+貼る**。どの IFC・どの設定で取り込むかは Claude が毎周はっきり書いて頼む。
 
-**クラウドのセッションからはブリッジに接続できない**（受け渡しがローカルのファイル）。実機確認が要る
-作業は Mac の `claude remote-control` で起動したセッションで回し、iOS からはそれを操作する。
-実機の要らない作業はクラウドで並行してよい。GitHub・iOS・許可の用意は
-`docs/development/live-test/local-session-setup.md`（ローカルセッションの準備）。
-
-1 周の流れは **push → `scripts/ci-wait.sh` で dev ビルドを待つ → `vw_update`（殻まで変わった
-ら `vw_restart`）→ `vw_run_test` → 返った報告（`vw_test_report` / `vw_log`）を読む**。
-
-- **条件は毎周 Claude が渡す（M43）。** `vw_run_test` には毎回 `ifc`（`tests/fixtures/` の
-  IFC の絶対パス）と `template`（`tests/fixtures/Default.sta` の絶対パス）を渡す。プラグインは
-  前の周の条件を覚えていない。設定はテンプレートの図面にあるもので既定を組み、変えたい項目
-  だけ `settings` で渡す（同じ条件で回し続けるなら、同じ `settings` を毎回渡す）。Vectorworks
-  が起動していなければ MCP サーバが起動してから要求を送る。前の周との比較は、前の周の報告を
-  持っているセッションが行う。
-- **`vw_restart` を頼む前に人へ一言断る。** 実機テストの図面は周の終わりに一時ファイルへ
-  保存してある（次の周の頭で保存せずに閉じる。M39）ので、ふつうは保存の確認は出ない。人が
-  保存していない図面を開いていれば確認が出るので、人の応答が要る（利用者の図面を保存せずに
-  閉じる手段は持たない）。
-- **Vectorworks を使えるのは 1 度に 1 つのセッションだけ（M42）。** 最初の操作で占有を取り、
-  他のセッションの操作は断られる（`vw_lock_status` の `wait` で空くのを待てる。相手の周を
-  人に確かめずに上書きしない）。**次の実行まで状態を持ち越さないなら `vw_lock_release` で
-  片付けて解放する**（実機テストの図面を閉じ、一時ファイル・記録・報告を消す）。CI の往復を
-  待って続けるなら解放しない（最後の操作から 60 分は占有が続く）。
-- **報告の数字は実機確認の代わりにならない。** 「図面の状態:」と「準備:」の行で図面を
-  テンプレートから用意できていたかを先に確認し、怪しければ描画結果を見て答えられる形で人に確かめてもらう（読み方は
-  `docs/development/live-test/reading-reports.md`）。所見は人がチャットへ書く。
+- **ログの数字は実機確認の代わりにならない。** 見出しのビルド（ブランチとコミット）が push
+  したものかを先に確かめ、怪しければ描画結果を見て答えられる形で人に確かめてもらう。
+- 作法（診断行と OIP の読み合わせ・API の無い設定の特定の仕方）は
+  `docs/dev-notes/live-verification.md`（実機確認の作法）。
 
 ## CI の完了を待つ
 

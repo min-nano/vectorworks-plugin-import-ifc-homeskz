@@ -7,17 +7,16 @@
 ## 何をテストしているか
 
 テストは次の領域に分かれます。軸は**インポート機能（2 フェーズ）のテスト**と、テンプレート
-由来の**アップデータのテスト**の 2 系統で、そこへ殻と本体の境界・開発ツール・MCP サーバの
+由来の**アップデータのテスト**の 2 系統で、そこへ殻と本体の境界・開発ツールの
 テストが加わります。どれも SDK を要求しないので、同じ Linux ランナーでまとめて走ります。
 
 | 領域 | 中身 |
 | --- | --- |
-| [インポート機能（`core/` + `parse/`）](../docs/development/testing/import.md) | 要素ごとの単体テストの対応表・描画側と MCP ブリッジの切り分け |
+| [インポート機能（`core/` + `parse/`）](../docs/development/testing/import.md) | 要素ごとの単体テストの対応表・描画側の切り分け |
 | [アップデータ（テンプレート由来）](../docs/development/testing/updater.md) | `UpdaterParse` / `UpdaterFlow` / `UpdaterRobustness` / スクリプト・インストーラ・アンインストーラのテスト、判断とグルーの切り分け、フロー全体のテスト（`IUpdaterHost`）、それでも残る部分 |
 | [スクリプトのテスト（ソース＋スタブ方式）](../docs/development/testing/updater-scripts.md) | アップデータの続き。`vw-update` / `vw-install` / `vw-uninstall` の `.sh` / `.ps1` を SDK・ネットワーク抜きで |
 | [殻と本体の境界（ホットリロード）](../docs/development/testing/payload-boundary.md) | 本体を探すパス・殻の記憶域を持ち続けないこと |
 | [開発ツール](../docs/development/testing/dev-tools.md) | CI 完了待ち（`CiWaitScriptTests`）・clang-tidy の結果キャッシュ（`TidyCacheScriptTests`） |
-| [MCP サーバ（Claude 側）](../docs/development/testing/mcp-server.md) | `vw-mcp-server.py` を代役のスプールに対して |
 
 ## テストの実行
 

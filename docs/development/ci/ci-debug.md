@@ -42,7 +42,7 @@ dev プレリリースとして公開される・ccache / SDK キャッシュを
 書き込み権限のあるトークン（PAT など）がある環境では、起動と待機をまとめた
 `scripts/ci-debug.sh run --mode build --platform windows` が使えます。ローカルの
 Claude Code では `gh auth login` 済みならそれで足ります（`ci-common.sh` が `gh auth token`
-を使う。[「ローカルセッションの準備」](../live-test/local-session-setup.md)）。
+を使う）。
 
 | mode | 用途 | `--args` |
 | --- | --- | --- |

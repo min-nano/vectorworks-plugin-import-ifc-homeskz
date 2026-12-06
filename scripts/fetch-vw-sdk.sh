@@ -4,8 +4,8 @@
 #
 # なぜこれがあるか
 # ----------------
-# SDK を要するジョブは build.yml だけで 4 つある（mac / Windows のビルドと、
-# mac / Windows の clang-tidy）。さらに ci-debug.yml も同じことをする。「大きな
+# SDK を要するジョブは build.yml だけで 4 種類ある（mac / Windows のビルド——どちらも
+# Vectorworks 2026 と 2025 の行列——と、mac / Windows の clang-tidy）。さらに ci-debug.yml も同じことをする。「大きな
 # zip を取ってきて、必要な部分だけ残して、ちゃんと揃っているか確かめる」という
 # 手順を各ジョブのインライン run: に書くと 5 か所に増え、SDK の構成が変わったときに
 # 直し漏れる（CLAUDE.md「重複を作らない置き場所」）。手順はここに 1 つだけ置く。

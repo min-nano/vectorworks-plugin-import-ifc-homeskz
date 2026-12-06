@@ -41,26 +41,40 @@
   静的解析の `tidy-mac` / `tidy-windows` です。4 つとも**同時**に走り、互いを待ちません
   （clang-tidy はビルドより時間がかかるので、ビルドの中に置かず並走させています。
   詳細は[「SDK 依存コードの静的解析」](../lint/clang-tidy-sdk.md)）。
+- **ビルドジョブは対象の Vectorworks の版ごとの行列**です（2026 と 2025）。2026 の行は
+  チェック名が従来どおり `build-mac` / `build-windows`、2025 の行は `build-mac (VW 2025)` /
+  `build-windows (VW 2025)` です。2025 の行は 2025 の SDK と `-DVW_TARGET_VERSION=2025` で
+  ビルドし（[Vectorworks 2025 向けのビルド](../build.md#vectorworks-2025-向けのビルド)）、
+  成果物を artifact（`vwlibrary-zips-vw2025` / `vlb-zips-vw2025`）に上げます。`release` は
+  それを 2026 用と**同じリリースに版の印を持つ名前**（`<name>.vwlibrary-vw2025.zip` /
+  `<name>.vlb-vw2025.zip`）で並べます（名前の形とアップデータの選び方は
+  [「Vectorworks の版ごとのアセット」](../auto-update/versions.md)）。`release` は 2025 の行も
+  `needs` で待つので、2025 でビルドできない変更はリリースもされません。clang-tidy は
+  2026 の SDK でだけ走らせます。
 - SDK は一度だけダウンロードし、（トリミングした）SDK を**キャッシュ**するので、大きな
   zip は以降の実行で再ダウンロードされません。強制的に再ダウンロードするには
-  `VW_SDK_CACHE_KEY` を上げます。値はプラットフォームごとに 1 つですが、`build.yml` の
+  `VW_SDK_CACHE_KEY` を上げます。値はプラットフォームと版ごとに 1 つですが（2025 の
+  SDK の鍵はビルドジョブの行列にだけあります）、`build.yml` の
   ビルドジョブと `tidy-*` ジョブ、および `ci-debug.yml` に同じ値が書いてあるので、
   **すべて揃えて**変えてください（SDK の同一性として clang-tidy の結果キャッシュの鍵にも
   入ります。[「clang-tidy の結果キャッシュ」](../lint/clang-tidy-cache.md)）。SDK を
   用意する手順そのものは `scripts/fetch-vw-sdk.sh` に 1 つだけあり、4 ジョブと
   `ci-debug.yml` が共有します（キャッシュがヒットしていれば検証だけして抜けます）。
-- 各ジョブは**その実行が公開するチャンネルだけ**をビルドします（`-DVW_BUILD_CHANNEL`。
-  `main` は `stable` ＝ `min-nano_structure`、PR は `dev` ＝ `min-nano_structureDev`）。コミットで刻印
+- 各ジョブは**その実行が公開する種類だけ**をビルドします（`-DVW_BUILD_CHANNEL`。
+  `main` は `stable`、PR は `dev` ＝ `VW_DEV_BUILD` 付き。名前はどちらも `min-nano_structure`）。コミットで刻印
   （`-DVW_BUILD_VERSION`）して成果物を確認・アップロードします（macOS はさらにアドホック
   署名）。PR ではエフェメラルなマージコミットではなく、PR の **head** コミット（あなたが
   push したもの）をビルドします。
 - **ダウンロード可能なリリースを公開**し、アップデータが取得できる安定した URL を用意
   します。1 つのリリースに **macOS と Windows 両方のアセット**が入ります:
-  - `main` はローリングな **`stable`** リリースを更新します
-    （`min-nano_structure.vwlibrary.zip` + `min-nano_structure.vlb.zip`）。
-  - PR はブランチごとの **`dev-<branch>`** プレリリースを更新します
-    （`min-nano_structureDev.vwlibrary.zip` + `min-nano_structureDev.vlb.zip`。トークンで公開でき
-    ないフォーク PR では `release` ジョブごとスキップされます）。
+  - `main` は **`0.0.0-<短い sha>`** のリリースを公開し、`latest` にします。
+  - PR は **`dev-<slug>-<PR 番号>-<短い sha>`** のプレリリースを公開します（タグは
+    `scripts/dev-tag.sh` が作る。トークンで公開できないフォーク PR では `release` ジョブごと
+    スキップされます）。
+  - どちらも資産は `min-nano_structure.vwlibrary.zip` + `min-nano_structure.vlb.zip`（stable と dev は
+    同じプラグインで、タグで区別する。[チャンネルごとの挙動](../auto-update/channels.md)）と、
+    Vectorworks 2025 用の `min-nano_structure.vwlibrary-vw2025.zip` +
+    `min-nano_structure.vlb-vw2025.zip`（[Vectorworks の版ごとのアセット](../auto-update/versions.md)）。
   - どちらのリリースにも、ほかにインストーラとアンインストーラ（`vw-install.sh` /
     `vw-install.ps1` / `vw-uninstall.sh` / `vw-uninstall.ps1`）を単独のアセットとして
     添付します（手動インストールの入口。[配置の仕組み](../auto-update/installer.md)）。
@@ -73,9 +87,10 @@
   ビルドから切り出したことで、どちらのプラットフォームも単独でリリースを作らなくなり、
   作成とアタッチが競合することがありません。静的解析ジョブも `needs` に入っているので、
   **ビルドが通っていても clang-tidy が通らなければリリースは公開されません**（解析は
-  ビルドと並走しているため、このゲートを保っても所要時間は増えません）。どちらもローリング方式で、毎回タグを最新
-  ビルドに貼り直します。**stable** の公開は GitHub API の長時間障害があってもリトライ
-  します（stable リリースの取りこぼしは気づかれにくいため）。**dev** の公開はリトライ
+  ビルドと並走しているため、このゲートを保っても所要時間は増えません）。タグはビルドごとに
+  新しく付け、付け直しません（同じコミットを公開し直すときだけ同じタグになるので、消してから
+  作り直します）。**stable** の公開は GitHub API の長時間障害があってもリトライ
+  します（リリースの取りこぼしは気づかれにくいため）。**dev** の公開はリトライ
   しません — dev ビルドはブランチ作業中にしか使わないので、一時的なエラーが出たら
   ジョブを再実行すれば十分です。
 
@@ -87,7 +102,8 @@
   `success` です）。
 
 `.github/workflows/cleanup-dev-release.yml` は、**PR がクローズされたとき**（マージの
-有無を問わない）にその `dev-<branch>` プレリリース（とタグ）を削除し、dev ビルドが
+有無を問わない）にその PR のプレリリース（末尾が `-<PR 番号>-<短い sha>` のもの）を、タグごと
+全て削除し、dev ビルドが
 溜まらないようにします。プレリリースは**PR が開いているあいだの成果物**（公開するのは
 `build.yml` の `pull_request` 実行だけ）なので、PR が閉じた時点が役目の終わりです。
 以前はブランチ削除（`delete` イベント）を合図にしていましたが、それだと**ブランチを
@@ -106,8 +122,8 @@ PR も、マージ ref が新しい `main` に対して再生成された時点�
 **PR がまだ open か**を公開の前後で確かめます（以前はブランチの存在を確認していました）。
 
 `.github/workflows/stable-release-healthcheck.yml` はスケジュール（6 時間ごと）で
-安全網として実行されます。公開済みの `stable` リリースが `main` の先頭からずれている
-場合 — つまり stable の公開を取りこぼした場合 — `main` で `build.yml` を呼び出して
+安全網として実行されます。最新のリリース（`latest`）が `main` の先頭からずれている
+場合 — つまり main のリリースの公開を取りこぼした場合 — `main` で `build.yml` を呼び出して
 （`workflow_call`）再ビルド・再公開します。呼び出すジョブは `ci.yml` の `main` の実行と同じ
 `concurrency` のグループ（`ci-refs/heads/main`）に入れ、main への push のビルドと 1 つずつ順に
 公開します（グループ名は固定で書いているので、`ci.yml` の式を変えたら合わせます）。呼び出された

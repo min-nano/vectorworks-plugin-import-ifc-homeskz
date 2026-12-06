@@ -135,21 +135,17 @@ $script:FakeApiFail = $false
 $script:FakeApiReason = ''
 $script:FakeStableJson = $null
 $script:FakeReleasesJson = $null
+# 2 ページ目（無ければ空の一覧）。
+$script:FakeReleasesPage2Json = '[]'
 $script:FakeDownloadZip = $null
 $script:FakeDownloadFail = $false
-$script:FakePulls = @{}
 
 function Invoke-GH([string] $subpath) {
     if ($script:FakeApiFail) { $script:ApiError = $script:FakeApiReason; throw 'offline' }
     $script:ApiError = ''
-    if ($subpath -eq 'releases/tags/stable') { return ($script:FakeStableJson | ConvertFrom-Json) }
+    if ($subpath -eq 'releases/latest') { return ($script:FakeStableJson | ConvertFrom-Json) }
+    if ($subpath -like 'releases*&page=2') { return ($script:FakeReleasesPage2Json | ConvertFrom-Json) }
     if ($subpath -like 'releases*') { return ($script:FakeReleasesJson | ConvertFrom-Json) }
-    # q-pr-state: head= の値（エスケープ済み）で引く。無ければ「取れなかった」。
-    if ($subpath -like 'pulls*') {
-        $head = $subpath.Substring($subpath.IndexOf('head=') + 5)
-        if (-not $script:FakePulls.ContainsKey($head)) { throw 'offline' }
-        return ($script:FakePulls[$head] | ConvertFrom-Json)
-    }
     throw "unexpected subpath: $subpath"
 }
 
@@ -181,21 +177,32 @@ $script:FakeStableJson = @'
 }
 '@
 
+# 一覧は新しいものから並ぶ（GitHub の API と同じ）。feature/x には push 2 回分のプレリリースが
+# あり、新しい方だけが並ぶべき。dev-feature-old は以前の転がりタグ（別の名前の開発版
+# min-nano_structureDev を配っていた）で、開発版ビルドとして扱わない。
 $script:FakeReleasesJson = @'
 [
-  { "tag_name": "stable", "name": "stable", "target_commitish": "zzz9999",
+  { "tag_name": "0.0.0-zzz9999", "name": "Stable (zzz9999)", "target_commitish": "zzz9999",
     "assets": [ { "name": "min-nano_structure.vlb.zip",
                   "browser_download_url": "https://example.test/dl/stable.zip" } ] },
-  { "tag_name": "dev-feature-x", "name": "feature/x", "target_commitish": "aaa1111ccc",
+  { "tag_name": "dev-feature-x-12-aaa1111", "name": "Dev: feature/x (aaa1111)", "target_commitish": "aaa1111ccc",
     "body": "channel=dev\nbranch=feature/x\ncommit=aaa1111ccc\n",
-    "assets": [ { "name": "min-nano_structureDev.vlb.zip",
+    "assets": [ { "name": "min-nano_structure.vlb.zip",
                   "browser_download_url": "https://example.test/dl/x.zip" } ] },
-  { "tag_name": "dev-feature-y", "name": "feature/y", "target_commitish": "bbb2222ddd",
-    "assets": [ { "name": "min-nano_structureDev.vlb.zip",
+  { "tag_name": "dev-feature-y-13-bbb2222", "name": "Dev: feature/y (bbb2222)", "target_commitish": "bbb2222ddd",
+    "assets": [ { "name": "min-nano_structure.vlb.zip",
                   "browser_download_url": "https://example.test/dl/y.zip" } ] },
-  { "tag_name": "dev-nobuild", "name": "feature/z", "target_commitish": "ccc3333eee",
+  { "tag_name": "dev-feature-x-12-0011111", "name": "Dev: feature/x (0011111)", "target_commitish": "0011111fff",
+    "body": "channel=dev\nbranch=feature/x\ncommit=0011111fff\n",
+    "assets": [ { "name": "min-nano_structure.vlb.zip",
+                  "browser_download_url": "https://example.test/dl/x-old.zip" } ] },
+  { "tag_name": "dev-14-ccc3333", "name": "Dev: feature/z (ccc3333)", "target_commitish": "ccc3333eee",
     "assets": [ { "name": "unrelated.zip",
-                  "browser_download_url": "https://example.test/dl/z.zip" } ] }
+                  "browser_download_url": "https://example.test/dl/z.zip" } ] },
+  { "tag_name": "dev-feature-old", "name": "Dev: feature/old (ddd4444)", "target_commitish": "ddd4444fff",
+    "body": "channel=dev\nbranch=feature/old\n",
+    "assets": [ { "name": "min-nano_structureDev.vlb.zip",
+                  "browser_download_url": "https://example.test/dl/old.zip" } ] }
 ]
 '@
 
@@ -216,7 +223,7 @@ function New-BuildZip([string] $zipPath, [string] $vlbName) {
 }
 $GoodZip = Join-Path $Work 'good.zip'
 $BadZip  = Join-Path $Work 'bad.zip'
-New-BuildZip $GoodZip 'min-nano_structureDev'
+New-BuildZip $GoodZip 'min-nano_structure'
 New-BuildZip $BadZip  'WrongName'
 
 # ===========================================================================
@@ -243,7 +250,7 @@ Set-Content -LiteralPath (Join-Path $ownStable 'min-nano_structure.commit') -Val
 CheckEq (Get-InstalledCommit 'min-nano_structure') 'abc1234' 'trimmed sidecar value'
 
 T 'Get-InstalledCommit is none when the sidecar is absent'
-CheckEq (Get-InstalledCommit 'min-nano_structureDev') 'none' 'absent sidecar -> none'
+CheckEq (Get-InstalledCommit 'not-installed') 'none' 'absent sidecar -> none'
 
 # ===========================================================================
 # Get-InstalledBranch — reads the "<name>.branch" sidecar. **別のブランチのビルドへ
@@ -256,7 +263,7 @@ Set-Content -LiteralPath (Join-Path $ownStable 'min-nano_structure.branch') -Val
 CheckEq (Get-InstalledBranch 'min-nano_structure') 'main' 'trimmed sidecar value'
 
 T 'Get-InstalledBranch is empty when the sidecar is absent'
-CheckEq (Get-InstalledBranch 'min-nano_structureDev') '' 'absent sidecar -> empty'
+CheckEq (Get-InstalledBranch 'not-installed') '' 'absent sidecar -> empty'
 
 # ===========================================================================
 # q-stable — installed / latest / url, and the offline / incomplete paths.
@@ -276,25 +283,56 @@ CheckNotContains $out 'latest=' 'no latest when offline'
 $script:FakeApiFail = $false
 
 # ===========================================================================
-# q-dev — installed / installed-branch lines + one TSV row per dev-* build that
-# has a downloadable asset (the stable release and the asset-less dev build are
-# both skipped).
+# q-dev — installed / installed-branch lines + one TSV row per branch: its newest
+# prerelease tagged dev-<slug>-<PR>-<sha> that has a downloadable asset (the
+# release, the asset-less dev build and the old rolling dev-<branch> tag are skipped).
 # ===========================================================================
 T 'Invoke-QDev lists only dev-* builds that have a downloadable asset'
 $out = AsText (Invoke-QDev)
 # **入っているビルドの commit とブランチを先に出す。** ここが無いと、別のブランチへ
 # 乗り換えたあとプラグインは前のブランチを追い続ける（src/UpdaterParse.h）。
-CheckContains $out 'installed=none' 'installed line (no dev build installed here)'
-CheckContains $out 'installed-branch=' 'installed-branch line'
+# 開発版も同じ名前（min-nano_structure）なので、上で置いた刻印をそのまま読む。
+CheckContains $out 'installed=abc1234' 'installed line (the same plug-in as the release)'
+CheckContains $out 'installed-branch=main' 'installed-branch line'
 # **5 列目はリリース本文（notes）の branch=。** 取り込みのついでの確認が「いま動いて
 # いるのと同じブランチのビルド」だけを対象にするために要る（src/UpdaterFlow.cpp）。
-CheckContains $out ("build`taaa1111`tfeature/x`thttps://example.test/dl/x.zip`tfeature/x") `
+CheckContains $out ("build`taaa1111`tDev: feature/x (aaa1111)`thttps://example.test/dl/x.zip`tfeature/x") `
     'feature/x row carries the branch from the release body'
 # 本文に branch= が無いリリースでは空欄になる（プラグイン側は照合できず何もしない）。
-CheckContains $out ("build`tbbb2222`tfeature/y`thttps://example.test/dl/y.zip`t") `
+CheckContains $out ("build`tbbb2222`tDev: feature/y (bbb2222)`thttps://example.test/dl/y.zip`t") `
     'feature/y row (no body) leaves the branch empty'
+CheckNotContains $out 'x-old.zip' 'the older prerelease of feature/x is not listed'
+CheckNotContains $out 'old.zip' 'the old rolling dev-<branch> tag is not a dev build'
 CheckNotContains $out 'feature/z' 'asset-less dev build is skipped'
 CheckNotContains $out ("build`tzzz9999") 'the stable (non dev-*) release is skipped'
+
+# **一覧は 1 ページ（100 件）で止めない**（macOS 側の q_dev と同じ）。ブランチごとの
+# 「最新の 1 つ」はページを跨いで判定する。
+T 'Invoke-QDev reads every page of the release list'
+$saved = $script:FakeReleasesJson
+function New-DevRelease([string] $tag, [string] $branch, [string] $sha, [string] $url) {
+    return [pscustomobject]@{
+        tag_name = $tag; name = "Dev: $branch ($sha)"; target_commitish = "${sha}000"
+        body = "channel=dev`nbranch=$branch`n"
+        assets = @([pscustomobject]@{ name = 'min-nano_structure.vlb.zip'; browser_download_url = $url })
+    }
+}
+$page1 = @(New-DevRelease 'dev-feature-x-12-aaa1111' 'feature/x' 'aaa1111' 'https://example.test/dl/x.zip')
+for ($i = 0; $i -lt 99; $i++) {
+    $page1 += [pscustomobject]@{ tag_name = ('0.0.0-{0:x7}' -f $i); name = 'Stable'; target_commitish = ('{0:x7}' -f $i); assets = @() }
+}
+$page2 = @(
+    (New-DevRelease 'dev-feature-x-12-0011111' 'feature/x' '0011111' 'https://example.test/dl/x-old.zip'),
+    (New-DevRelease 'dev-feature-w-9-eee5555' 'feature/w' 'eee5555' 'https://example.test/dl/w.zip'))
+$script:FakeReleasesJson = ConvertTo-Json -InputObject $page1 -Depth 5
+$script:FakeReleasesPage2Json = ConvertTo-Json -InputObject $page2 -Depth 5
+$out = AsText (Invoke-QDev)
+CheckContains $out 'https://example.test/dl/x.zip' 'the newest feature/x build on page 1'
+CheckContains $out ("build`teee5555`tDev: feature/w (eee5555)`thttps://example.test/dl/w.zip`tfeature/w") `
+    'a branch whose builds are only on page 2 is listed'
+CheckNotContains $out 'x-old.zip' 'an older build on page 2 does not repeat feature/x'
+$script:FakeReleasesJson = $saved
+$script:FakeReleasesPage2Json = '[]'
 
 T 'Invoke-QDev emits an error line when the API is unreachable'
 $script:FakeApiFail = $true
@@ -311,7 +349,7 @@ $out = AsText (Invoke-QDev)
 CheckContains $out 'リリース一覧を取得できませんでした。理由: GitHub の API 制限' `
     'q-dev names the rate limit'
 $out = AsText (Invoke-QStable)
-CheckContains $out 'stable リリースを取得できませんでした。理由: GitHub の API 制限' `
+CheckContains $out '最新のリリースを取得できませんでした。理由: GitHub の API 制限' `
     'q-stable names it too'
 $script:FakeApiReason = ''
 $script:FakeApiFail = $false
@@ -354,31 +392,31 @@ CheckContains (Get-ApiFailureReason $offline '') 'could not be resolved' 'no res
 T 'Invoke-DoInstall installs the .vlb and prints ok'
 $script:FakeDownloadFail = $false
 $script:FakeDownloadZip = $GoodZip
-$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structureDev')
+$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structure')
 CheckContains $out 'ok' 'prints ok'
 # **プラグインは自分のフォルダを 1 つ持つ**（<Plug-Ins>\<name>\。scripts/vw-install.ps1）。
 # 予備の配置もそこへ入れる——読む側（Get-InstalledCommit）と食い違わせないため。
-$own = Join-Path $VW_PLUGINS_DIR 'min-nano_structureDev'
-CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structureDev.vlb')) $true 'the .vlb landed'
-CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structureDev.commit')) $true 'the .commit sidecar landed'
-CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structureDev.branch')) $true 'the .branch sidecar landed'
+$own = Join-Path $VW_PLUGINS_DIR 'min-nano_structure'
+CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structure.vlb')) $true 'the .vlb landed'
+CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structure.commit')) $true 'the .commit sidecar landed'
+CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structure.branch')) $true 'the .branch sidecar landed'
 # **本体も入っていること。** 殻だけ入れて本体を入れ漏らすと、次の起動でプラグインは
 # 何もできなくなる（src/PayloadHost.cpp が「本体が見つかりません」と言うだけ）。
-CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structureDev.vwpayload')) $true 'the .vwpayload landed'
-CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structureDev.shell-id')) $true 'the shell-id stamp landed'
+CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structure.vwpayload')) $true 'the .vwpayload landed'
+CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structure.shell-id')) $true 'the shell-id stamp landed'
 # 入れた殻の ID を先に出す。プラグインはこれを自分の VW_SHELL_ID と照合して、
 # **本体の再読み込みで済むなら再起動を尋ねない**（src/UpdaterParse.h）。
 CheckContains $out 'installed-shell=abc123def456' 'prints the installed shell id'
 
 T 'Invoke-DoInstall reports a download failure'
 $script:FakeDownloadFail = $true
-$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structureDev')
+$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structure')
 CheckContains $out 'error=' 'download failure -> error= line'
 $script:FakeDownloadFail = $false
 
 T 'Invoke-DoInstall reports a zip missing the expected .vlb'
 $script:FakeDownloadZip = $BadZip
-$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structureDev')
+$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structure')
 CheckContains $out 'error=' 'wrong .vlb name -> error= line'
 
 T 'Invoke-DoInstall rejects missing arguments'
@@ -420,6 +458,91 @@ $relRenamed = @'
 CheckEq (Get-PluginZipUrl $relRenamed 'min-nano_structure') 'https://example.test/dl/renamed.zip' 'falls back to any *.vlb.zip'
 
 # ===========================================================================
+# 版ごとのアセット — 1 つのリリースに 2026 用（版の印なし `<name>.vlb.zip`）と 2025 用
+# （`<name>.vlb-vw2025.zip`）が並ぶ。**プラグインが渡した版（VW_TARGET_VERSION）のものだけを
+# 選び、無ければ別の版へ倒さない**——倒すと別の版の Plug-Ins へ入る
+# （docs/development/auto-update/versions.md。sh 版は tests/vw-update.test.sh）。
+# ===========================================================================
+$relBoth = @'
+{
+  "target_commitish": "abc1234def5678",
+  "assets": [
+    { "name": "min-nano_structure.vlb-vw2025.zip",
+      "browser_download_url": "https://example.test/dl/vw2025.zip" },
+    { "name": "min-nano_structure.vlb.zip",
+      "browser_download_url": "https://example.test/dl/vw2026.zip" }
+  ]
+}
+'@
+$relOnly2025 = @'
+{
+  "target_commitish": "abc1234def5678",
+  "assets": [
+    { "name": "min-nano_structure.vlb-vw2025.zip",
+      "browser_download_url": "https://example.test/dl/vw2025.zip" }
+  ]
+}
+'@
+
+T 'Get-PluginZipUrl picks the untagged asset for 2026 even when a 2025 one is listed first'
+$VW_TARGET_VERSION = '2026'
+CheckEq (Get-PluginZipUrl ($relBoth | ConvertFrom-Json) 'min-nano_structure') 'https://example.test/dl/vw2026.zip' '2026 -> <name>.vlb.zip'
+CheckEq (Get-PluginZipUrl ($relOnly2025 | ConvertFrom-Json) 'min-nano_structure') $null '2026 never picks the 2025 asset'
+
+T 'Get-PluginZipUrl picks the version-tagged asset for 2025 and never falls back to 2026'
+$VW_TARGET_VERSION = '2025'
+CheckEq (Get-PluginZipUrl ($relBoth | ConvertFrom-Json) 'min-nano_structure') 'https://example.test/dl/vw2025.zip' '2025 -> <name>.vlb-vw2025.zip'
+CheckEq (Get-PluginZipUrl ($script:FakeStableJson | ConvertFrom-Json) 'min-nano_structure') $null 'release without a 2025 asset -> nothing'
+
+T 'q-stable for 2025 reports the 2025 url, or says there is no 2025 build'
+$script:FakeApiFail = $false
+$savedStable = $script:FakeStableJson
+$script:FakeStableJson = $relBoth
+$out = AsText (Invoke-QStable)
+CheckContains $out 'url=https://example.test/dl/vw2025.zip' '2025 url'
+$script:FakeStableJson = $savedStable
+$out = AsText (Invoke-QStable)
+CheckContains $out 'error=' 'no 2025 asset -> error= line'
+CheckContains $out '2025' 'the message names the version'
+CheckNotContains $out 'url=' 'no url line'
+$VW_TARGET_VERSION = '2026'
+
+# 開発版の一覧も版ごと。feat は 2025 用を載せた新しいビルドと載せる前の古いビルド、old は
+# 載せる前のビルドだけ（GitHub の一覧と同じく新しいものから並ぶ）。
+$devRels = @'
+[
+  { "tag_name": "dev-feat-9-bbb2222", "name": "Dev: feat (bbb2222)", "target_commitish": "bbb2222ddd",
+    "body": "channel=dev\nbranch=feat\n",
+    "assets": [ { "name": "min-nano_structure.vlb.zip", "browser_download_url": "https://example.test/dl/new-2026.zip" },
+                { "name": "min-nano_structure.vlb-vw2025.zip", "browser_download_url": "https://example.test/dl/new-2025.zip" } ] },
+  { "tag_name": "dev-feat-9-aaa1111", "name": "Dev: feat (aaa1111)", "target_commitish": "aaa1111ccc",
+    "body": "channel=dev\nbranch=feat\n",
+    "assets": [ { "name": "min-nano_structure.vlb.zip", "browser_download_url": "https://example.test/dl/feat-old-2026.zip" } ] },
+  { "tag_name": "dev-old-8-ccc3333", "name": "Dev: old (ccc3333)", "target_commitish": "ccc3333eee",
+    "body": "channel=dev\nbranch=old\n",
+    "assets": [ { "name": "min-nano_structure.vlb.zip", "browser_download_url": "https://example.test/dl/old-2026.zip" } ] }
+]
+'@ | ConvertFrom-Json
+
+T 'Get-DevBuildList for 2025 lists only builds that carry a 2025 asset'
+$VW_TARGET_VERSION = '2025'
+$builds = Get-DevBuildList $devRels
+CheckEq $builds.Count 1 'one build'
+CheckEq $builds[0].Url 'https://example.test/dl/new-2025.zip' 'the 2025 asset of the newest feat build'
+$VW_TARGET_VERSION = '2026'
+
+T 'Get-DevBuildList for 2026 is unchanged by the 2025 assets'
+$builds = Get-DevBuildList $devRels
+CheckEq $builds.Count 2 'newest build of each branch'
+CheckEq $builds[0].Url 'https://example.test/dl/new-2026.zip' 'feat -> its 2026 asset'
+CheckEq $builds[1].Url 'https://example.test/dl/old-2026.zip' 'old -> its 2026 asset'
+
+# **この仕組みより前のアップデータの選び方**（完全一致 → 末尾 .vlb.zip）では、2025 用の
+# 名前に掛からない。インストール済みの古い 2026 用のアップデータが 2025 用を拾わない根拠。
+T 'the pre-versioning fallback (any *.vlb.zip) cannot match a 2025 asset'
+CheckEq ('min-nano_structure.vlb-vw2025.zip'.EndsWith('.vlb.zip')) $false 'versioned name does not end in .vlb.zip'
+
+# ===========================================================================
 # do-install の委譲 — **この変更の要点**。ダウンロードした zip に vw-install.ps1 が入っていたら、
 # 配置はそちらへ渡し、その機械可読な出力をそのまま流す。自前の配置（予備）は使わない。
 #
@@ -445,26 +568,26 @@ $VW_PLUGINS_DIR = Join-Path $Work 'plugins-delegated'
 New-Item -ItemType Directory -Force -Path $VW_PLUGINS_DIR | Out-Null
 $env:VW_TEST_MARKER = Join-Path $Work 'installer-ran.txt'
 $DelegatedZip = Join-Path $Work 'delegated.zip'
-New-BuildZipWithInstaller $DelegatedZip 'min-nano_structureDev' @'
+New-BuildZipWithInstaller $DelegatedZip 'min-nano_structure' @'
 Set-Content -LiteralPath $env:VW_TEST_MARKER -Value 'ran' -NoNewline
 Write-Output 'installed-shell=from-installer'
 Write-Output 'ok'
 '@
 $script:FakeDownloadFail = $false
 $script:FakeDownloadZip = $DelegatedZip
-$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structureDev')
+$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structure')
 CheckContains $out 'installed-shell=from-installer' "the installer's lines are passed through"
 CheckContains $out 'ok' 'ok is passed through'
 CheckEq (Test-Path -LiteralPath $env:VW_TEST_MARKER) $true 'the bundled installer actually ran'
-CheckEq (Test-Path -LiteralPath (Join-Path (Join-Path $VW_PLUGINS_DIR 'min-nano_structureDev') 'min-nano_structureDev.vlb')) $false 'the built-in placement was NOT used'
+CheckEq (Test-Path -LiteralPath (Join-Path (Join-Path $VW_PLUGINS_DIR 'min-nano_structure') 'min-nano_structure.vlb')) $false 'the built-in placement was NOT used'
 
 T 'Invoke-DoInstall passes an installer error through unchanged'
 $VW_PLUGINS_DIR = Join-Path $Work 'plugins-delegated-err'
 New-Item -ItemType Directory -Force -Path $VW_PLUGINS_DIR | Out-Null
 $ErrZip = Join-Path $Work 'delegated-err.zip'
-New-BuildZipWithInstaller $ErrZip 'min-nano_structureDev' "Write-Output 'error=インストーラからの理由'"
+New-BuildZipWithInstaller $ErrZip 'min-nano_structure' "Write-Output 'error=インストーラからの理由'"
 $script:FakeDownloadZip = $ErrZip
-$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structureDev')
+$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structure')
 CheckContains $out 'error=インストーラからの理由' "the installer's error reaches the plug-in"
 CheckNotContains $out 'ok' 'no ok line'
 
@@ -472,34 +595,13 @@ T 'Invoke-DoInstall falls back to its own placement when the installer says noth
 $VW_PLUGINS_DIR = Join-Path $Work 'plugins-mute'
 New-Item -ItemType Directory -Force -Path $VW_PLUGINS_DIR | Out-Null
 $MuteZip = Join-Path $Work 'delegated-mute.zip'
-New-BuildZipWithInstaller $MuteZip 'min-nano_structureDev' "Write-Output 'something unexpected'"
+New-BuildZipWithInstaller $MuteZip 'min-nano_structure' "Write-Output 'something unexpected'"
 $script:FakeDownloadZip = $MuteZip
-$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structureDev')
+$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structure')
 CheckContains $out 'ok' 'the built-in placement reported success'
-CheckEq (Test-Path -LiteralPath (Join-Path (Join-Path $VW_PLUGINS_DIR 'min-nano_structureDev') 'min-nano_structureDev.vwpayload')) $true 'a mute installer never counts as done'
+CheckEq (Test-Path -LiteralPath (Join-Path (Join-Path $VW_PLUGINS_DIR 'min-nano_structure') 'min-nano_structure.vwpayload')) $true 'a mute installer never counts as done'
 
 $VW_PLUGINS_DIR = $SavedPluginsDir
-
-# ===========================================================================
-# q-pr-state — ブランチごとに PR が開いているか。プラグインは closed のものだけを片付ける
-# （src/core/FeedbackScratch.h）ので、**閉じたと言い切れないものを closed にしない**ことが本題。
-# ===========================================================================
-T 'Invoke-QPrState answers open / closed / none / error per branch'
-$script:FakePulls = @{
-    'min-nano%3Aclaude%2Freopened' = '[{"state":"closed"},{"state":"open"}]'
-    'min-nano%3Aclaude%2Fmerged'   = '[{"state":"closed"},{"state":"closed"}]'
-    'min-nano%3Aclaude%2Fsingle'   = '[{"state":"closed"}]'
-    'min-nano%3Aclaude%2Fnever'    = '[]'
-}
-$out = AsText (Invoke-QPrState @('claude/reopened', 'claude/merged', 'claude/single', 'claude/never',
-        'claude/offline'))
-CheckContains $out "pr-state`topen`tclaude/reopened" 'any open PR -> open'
-CheckContains $out "pr-state`tclosed`tclaude/merged" 'only closed PRs -> closed'
-CheckContains $out "pr-state`tclosed`tclaude/single" 'a single PR (not an array in PS 5.1) -> closed'
-CheckContains $out "pr-state`tnone`tclaude/never" 'no PR at all -> none (not closed)'
-CheckContains $out "pr-state`terror`tclaude/offline" 'unreachable -> error (not closed)'
-CheckEq (@($out -split "`n").Count) 5 'one line per branch'
-$script:FakePulls = @{}
 
 # ===========================================================================
 Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue
