@@ -527,6 +527,137 @@ out="$(RUN plugin_zip_url "$RENAMED_JSON" "assets" "min-nano_structure")"
 check_eq "$out" "https://example.test/dl/renamed.zip" "falls back to any *.vwlibrary.zip"
 
 # ===========================================================================
+# 版ごとのアセット — 1 つのリリースに 2026 用（版の印なし `<name>.vwlibrary.zip`）と
+# 2025 用（`<name>.vwlibrary-vw2025.zip`）が並ぶ。**プラグインが渡した版（VW_TARGET_VERSION）
+# のものだけを選び、無ければ別の版へ倒さない**——倒すと別の版の Plug-Ins へ入る
+# （docs/development/auto-update/versions.md）。
+# ===========================================================================
+BOTH_JSON="$WORK/both-versions.json"
+cat >"$BOTH_JSON" <<'JSON'
+{
+  "target_commitish": "abc1234def5678",
+  "assets": [
+    { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+      "browser_download_url": "https://example.test/dl/vw2025.zip" },
+    { "name": "min-nano_structure.vwlibrary.zip",
+      "browser_download_url": "https://example.test/dl/vw2026.zip" },
+    { "name": "vw-install.sh", "browser_download_url": "https://example.test/dl/vw-install.sh" }
+  ]
+}
+JSON
+# 2025 用だけが載ったリリース（2026 の行の zip が欠けた、と想定する）。
+ONLY2025_JSON="$WORK/only-2025.json"
+cat >"$ONLY2025_JSON" <<'JSON'
+{
+  "target_commitish": "abc1234def5678",
+  "assets": [
+    { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+      "browser_download_url": "https://example.test/dl/vw2025.zip" }
+  ]
+}
+JSON
+
+t "plugin_zip_url picks the untagged asset for 2026 even when a 2025 one is listed first"
+check_eq "$(VW_TARGET_VERSION=2026 RUN plugin_zip_url "$BOTH_JSON" "assets" "min-nano_structure")" \
+	"https://example.test/dl/vw2026.zip" "2026 -> <name>.vwlibrary.zip"
+
+t "plugin_zip_url picks the version-tagged asset for 2025"
+check_eq "$(VW_TARGET_VERSION=2025 RUN plugin_zip_url "$BOTH_JSON" "assets" "min-nano_structure")" \
+	"https://example.test/dl/vw2025.zip" "2025 -> <name>.vwlibrary-vw2025.zip"
+
+t "plugin_zip_url never falls back to the 2026 asset for 2025"
+check_eq "$(VW_TARGET_VERSION=2025 RUN plugin_zip_url "$STABLE_JSON" "assets" "min-nano_structure" || true)" \
+	"" "release without a 2025 asset -> nothing"
+
+t "plugin_zip_url never picks a 2025 asset for 2026"
+check_eq "$(VW_TARGET_VERSION=2026 RUN plugin_zip_url "$ONLY2025_JSON" "assets" "min-nano_structure" || true)" \
+	"" "only a 2025 asset -> nothing"
+
+# **この仕組みより前のアップデータの選び方**（完全一致 → 末尾 .vwlibrary.zip）を、今の
+# find_asset_url でそのまま再現する。2025 用の名前がその末尾に掛からないことが、インストール
+# 済みの古い 2026 用のアップデータが 2025 用を拾わない根拠である。
+t "the pre-versioning fallback (any *.vwlibrary.zip) cannot match a 2025 asset"
+check_eq "$(RUN find_asset_url "$ONLY2025_JSON" "assets" suffix ".vwlibrary.zip" || true)" \
+	"" "old updater's suffix fallback -> nothing"
+check_eq "$(RUN find_asset_url "$BOTH_JSON" "assets" exact "min-nano_structure.vwlibrary.zip")" \
+	"https://example.test/dl/vw2026.zip" "old updater's exact match -> the 2026 asset"
+
+t "q_stable reports the 2025 url for 2025"
+out="$(VW_TEST_STABLE_JSON="$BOTH_JSON" VW_TARGET_VERSION=2025 RUN q_stable)"
+check_contains "$out" "url=https://example.test/dl/vw2025.zip" "2025 url"
+
+t "q_stable says there is no build for 2025 instead of offering the 2026 one"
+out="$(VW_TARGET_VERSION=2025 RUN q_stable)"
+check_contains "$out" "error=" "no 2025 asset -> error= line"
+check_contains "$out" "2025" "the message names the version"
+check_not_contains "$out" "url=" "no url line"
+
+RELEASES_2025_JSON="$WORK/releases-2025.json"
+# 新しいものから並ぶ（GitHub の一覧の順）。feat は 2025 用を載せた新しいビルドと、載せる前の
+# 古いビルドの 2 つ。old は 2025 用を載せる前のビルドだけ。
+cat >"$RELEASES_2025_JSON" <<'JSON'
+[
+  { "tag_name": "dev-feat-9-bbb2222", "name": "Dev: feat (bbb2222)", "target_commitish": "bbb2222ddd",
+    "body": "channel=dev\nbranch=feat\n",
+    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+                  "browser_download_url": "https://example.test/dl/new-2026.zip" },
+                { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+                  "browser_download_url": "https://example.test/dl/new-2025.zip" } ] },
+  { "tag_name": "dev-feat-9-aaa1111", "name": "Dev: feat (aaa1111)", "target_commitish": "aaa1111ccc",
+    "body": "channel=dev\nbranch=feat\n",
+    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+                  "browser_download_url": "https://example.test/dl/feat-old-2026.zip" } ] },
+  { "tag_name": "dev-old-8-ccc3333", "name": "Dev: old (ccc3333)", "target_commitish": "ccc3333eee",
+    "body": "channel=dev\nbranch=old\n",
+    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+                  "browser_download_url": "https://example.test/dl/old-2026.zip" } ] }
+]
+JSON
+
+t "q_dev for 2025 lists only builds that carry a 2025 asset"
+out="$(VW_TEST_RELEASES_JSON="$RELEASES_2025_JSON" VW_TARGET_VERSION=2025 RUN q_dev)"
+check_contains "$out" $'build\tbbb2222\tDev: feat (bbb2222)\thttps://example.test/dl/new-2025.zip\tfeat' "2025 row"
+check_not_contains "$out" "old-2026.zip" "a build without a 2025 asset is not offered"
+check_not_contains "$out" "new-2026.zip" "the 2026 asset is not offered"
+
+t "q_dev for 2026 is unchanged by the 2025 assets"
+out="$(VW_TEST_RELEASES_JSON="$RELEASES_2025_JSON" VW_TARGET_VERSION=2026 RUN q_dev)"
+check_contains "$out" $'build\tbbb2222\tDev: feat (bbb2222)\thttps://example.test/dl/new-2026.zip\tfeat' \
+	"newest build of feat lists its 2026 asset"
+check_contains "$out" "https://example.test/dl/old-2026.zip" "old build listed"
+check_not_contains "$out" "feat-old-2026.zip" "only the newest build of a branch"
+check_not_contains "$out" "new-2025.zip" "never the 2025 asset"
+
+# 版の決め方（スクリプトの冒頭）。読み込み直す必要があるので、偽物を持たない部分殻で
+# source し直す。
+t "VW_TARGET_VERSION defaults to 2026 and sets the default Plug-Ins folder"
+out="$( set -euo pipefail
+	unset VW_TARGET_VERSION VW_PLUGINS_DIR
+	HOME=/h
+	# shellcheck source=/dev/null
+	source "$SCRIPT"
+	printf '%s|%s' "$VW_TARGET_VERSION" "$VW_PLUGINS_DIR" )"
+check_eq "$out" "2026|/h/Library/Application Support/Vectorworks/2026/Plug-Ins" "unset -> 2026"
+
+t "VW_TARGET_VERSION=2025 moves the default Plug-Ins folder to 2025"
+out="$( set -euo pipefail
+	unset VW_PLUGINS_DIR
+	HOME=/h
+	export VW_TARGET_VERSION=2025
+	# shellcheck source=/dev/null
+	source "$SCRIPT"
+	printf '%s|%s' "$VW_TARGET_VERSION" "$VW_PLUGINS_DIR" )"
+check_eq "$out" "2025|/h/Library/Application Support/Vectorworks/2025/Plug-Ins" "2025 -> 2025 folder"
+
+t "an unreadable VW_TARGET_VERSION falls back to 2026"
+out="$( set -euo pipefail
+	export VW_TARGET_VERSION='../x'
+	# shellcheck source=/dev/null
+	source "$SCRIPT"
+	printf '%s|%s' "$VW_TARGET_VERSION" "$(versioned_zip_suffix)" )"
+check_eq "$out" "2026|.vwlibrary-vw2026.zip" "garbage -> 2026"
+
+# ===========================================================================
 # do-install の委譲 — **この変更の要点**。ダウンロードした zip に vw-install.sh が入っていたら、
 # 配置はそちらへ渡し、その機械可読な出力をそのまま流す。自前の配置（下の予備）は
 # 使わない。

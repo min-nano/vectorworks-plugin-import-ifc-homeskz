@@ -98,22 +98,22 @@ cmake --build build-2025 --config Release
 
 CI では `build.yml` の `build-mac` / `build-windows` が版ごとの行列で 2025 もビルドし、
 成果物を artifact（`vwlibrary-zips-vw2025` / `vlb-zips-vw2025`）に上げます。中の配布 zip は
-`<name>-vw2025.vwlibrary.zip` / `<name>-vw2025.vlb.zip` です（中身の形とファイル名は 2026 と
-同じ）。**2025 用はリリースにはまだ載せません**（[CI](ci/README.md) の「ビルドとリリース」）。
-手で入れるときは、配布 zip を指定し、インストール先に 2025 の Plug-Ins を渡します
-（インストーラの既定は 2026 の Plug-Ins で、zip を指定しないと 2026 用の最新のリリースを
-ダウンロードします）:
+`<name>.vwlibrary-vw2025.zip` / `<name>.vlb-vw2025.zip` で（中身の形とファイル名は 2026 と
+同じ）、`release` が 2026 用と**同じリリース**にこの名前で並べます
+（[CI](ci/README.md) の「ビルドとリリース」）。名前の形と、アップデータが自分の版のものを
+選ぶ仕組みは[「Vectorworks の版ごとのアセット」](auto-update/versions.md)。
+
+手で入れるときはインストーラに版を渡します。2025 用の最新のリリース（`--tag` で開発版も）を取得し、
+2025 の Plug-Ins へ入れます:
 
 ```sh
-./vw-install.sh --zip min-nano_structure-vw2025.vwlibrary.zip \
-  --plugins-dir "$HOME/Library/Application Support/Vectorworks/2025/Plug-Ins"
+./vw-install.sh --vw 2025
 ```
 
 ```pwsh
-powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Zip min-nano_structure-vw2025.vlb.zip `
-  -PluginsDir "$env:APPDATA\Nemetschek\Vectorworks\2025\Plug-Ins"
+powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Vw 2025
 ```
 
-> **2025 用に入れたプラグインの「アップデータを確認」は使いません。** いまのアップデータは
-> 版を区別せず 2026 用のリリースを取りに行くので、2025 の Plug-Ins に 2026 用が入ります。
-> 版ごとにアセットを選べるようにするまでは、新しいビルドも上と同じ手順で入れ直します。
+手元の zip から入れるときも `--vw 2025`（`-Vw 2025`）を付ければ、インストール先が 2025 の
+Plug-Ins になります（`--zip <file>` / `-Zip <file>` と一緒に）。入れたあとは「アップデータを
+確認」で 2025 用のまま更新できます。

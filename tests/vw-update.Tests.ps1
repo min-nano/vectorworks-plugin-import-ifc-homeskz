@@ -458,6 +458,91 @@ $relRenamed = @'
 CheckEq (Get-PluginZipUrl $relRenamed 'min-nano_structure') 'https://example.test/dl/renamed.zip' 'falls back to any *.vlb.zip'
 
 # ===========================================================================
+# 版ごとのアセット — 1 つのリリースに 2026 用（版の印なし `<name>.vlb.zip`）と 2025 用
+# （`<name>.vlb-vw2025.zip`）が並ぶ。**プラグインが渡した版（VW_TARGET_VERSION）のものだけを
+# 選び、無ければ別の版へ倒さない**——倒すと別の版の Plug-Ins へ入る
+# （docs/development/auto-update/versions.md。sh 版は tests/vw-update.test.sh）。
+# ===========================================================================
+$relBoth = @'
+{
+  "target_commitish": "abc1234def5678",
+  "assets": [
+    { "name": "min-nano_structure.vlb-vw2025.zip",
+      "browser_download_url": "https://example.test/dl/vw2025.zip" },
+    { "name": "min-nano_structure.vlb.zip",
+      "browser_download_url": "https://example.test/dl/vw2026.zip" }
+  ]
+}
+'@
+$relOnly2025 = @'
+{
+  "target_commitish": "abc1234def5678",
+  "assets": [
+    { "name": "min-nano_structure.vlb-vw2025.zip",
+      "browser_download_url": "https://example.test/dl/vw2025.zip" }
+  ]
+}
+'@
+
+T 'Get-PluginZipUrl picks the untagged asset for 2026 even when a 2025 one is listed first'
+$VW_TARGET_VERSION = '2026'
+CheckEq (Get-PluginZipUrl ($relBoth | ConvertFrom-Json) 'min-nano_structure') 'https://example.test/dl/vw2026.zip' '2026 -> <name>.vlb.zip'
+CheckEq (Get-PluginZipUrl ($relOnly2025 | ConvertFrom-Json) 'min-nano_structure') $null '2026 never picks the 2025 asset'
+
+T 'Get-PluginZipUrl picks the version-tagged asset for 2025 and never falls back to 2026'
+$VW_TARGET_VERSION = '2025'
+CheckEq (Get-PluginZipUrl ($relBoth | ConvertFrom-Json) 'min-nano_structure') 'https://example.test/dl/vw2025.zip' '2025 -> <name>.vlb-vw2025.zip'
+CheckEq (Get-PluginZipUrl ($script:FakeStableJson | ConvertFrom-Json) 'min-nano_structure') $null 'release without a 2025 asset -> nothing'
+
+T 'q-stable for 2025 reports the 2025 url, or says there is no 2025 build'
+$script:FakeApiFail = $false
+$savedStable = $script:FakeStableJson
+$script:FakeStableJson = $relBoth
+$out = AsText (Invoke-QStable)
+CheckContains $out 'url=https://example.test/dl/vw2025.zip' '2025 url'
+$script:FakeStableJson = $savedStable
+$out = AsText (Invoke-QStable)
+CheckContains $out 'error=' 'no 2025 asset -> error= line'
+CheckContains $out '2025' 'the message names the version'
+CheckNotContains $out 'url=' 'no url line'
+$VW_TARGET_VERSION = '2026'
+
+# 開発版の一覧も版ごと。feat は 2025 用を載せた新しいビルドと載せる前の古いビルド、old は
+# 載せる前のビルドだけ（GitHub の一覧と同じく新しいものから並ぶ）。
+$devRels = @'
+[
+  { "tag_name": "dev-feat-9-bbb2222", "name": "Dev: feat (bbb2222)", "target_commitish": "bbb2222ddd",
+    "body": "channel=dev\nbranch=feat\n",
+    "assets": [ { "name": "min-nano_structure.vlb.zip", "browser_download_url": "https://example.test/dl/new-2026.zip" },
+                { "name": "min-nano_structure.vlb-vw2025.zip", "browser_download_url": "https://example.test/dl/new-2025.zip" } ] },
+  { "tag_name": "dev-feat-9-aaa1111", "name": "Dev: feat (aaa1111)", "target_commitish": "aaa1111ccc",
+    "body": "channel=dev\nbranch=feat\n",
+    "assets": [ { "name": "min-nano_structure.vlb.zip", "browser_download_url": "https://example.test/dl/feat-old-2026.zip" } ] },
+  { "tag_name": "dev-old-8-ccc3333", "name": "Dev: old (ccc3333)", "target_commitish": "ccc3333eee",
+    "body": "channel=dev\nbranch=old\n",
+    "assets": [ { "name": "min-nano_structure.vlb.zip", "browser_download_url": "https://example.test/dl/old-2026.zip" } ] }
+]
+'@ | ConvertFrom-Json
+
+T 'Get-DevBuildList for 2025 lists only builds that carry a 2025 asset'
+$VW_TARGET_VERSION = '2025'
+$builds = Get-DevBuildList $devRels
+CheckEq $builds.Count 1 'one build'
+CheckEq $builds[0].Url 'https://example.test/dl/new-2025.zip' 'the 2025 asset of the newest feat build'
+$VW_TARGET_VERSION = '2026'
+
+T 'Get-DevBuildList for 2026 is unchanged by the 2025 assets'
+$builds = Get-DevBuildList $devRels
+CheckEq $builds.Count 2 'newest build of each branch'
+CheckEq $builds[0].Url 'https://example.test/dl/new-2026.zip' 'feat -> its 2026 asset'
+CheckEq $builds[1].Url 'https://example.test/dl/old-2026.zip' 'old -> its 2026 asset'
+
+# **この仕組みより前のアップデータの選び方**（完全一致 → 末尾 .vlb.zip）では、2025 用の
+# 名前に掛からない。インストール済みの古い 2026 用のアップデータが 2025 用を拾わない根拠。
+T 'the pre-versioning fallback (any *.vlb.zip) cannot match a 2025 asset'
+CheckEq ('min-nano_structure.vlb-vw2025.zip'.EndsWith('.vlb.zip')) $false 'versioned name does not end in .vlb.zip'
+
+# ===========================================================================
 # do-install の委譲 — **この変更の要点**。ダウンロードした zip に vw-install.ps1 が入っていたら、
 # 配置はそちらへ渡し、その機械可読な出力をそのまま流す。自前の配置（予備）は使わない。
 #
