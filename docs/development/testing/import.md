@@ -47,6 +47,7 @@
 | `CoreDrawTimingTests` | `src/core/DrawTiming` | 描画の区間計測（名前ごとの累計と回数・時間の長い順の並びと同着の決定性・負の経過を 0 として積むこと・診断ログへ載せる本文の整形・共有の集計先）。**所要時間そのものは測らない**——実描画はローカルの VectorWorks でしか走らず、時間に依るテストは CI で結果が必ずばらつく |
 | `CoreTraceTests` | `src/core/Trace` | 診断ログ（1 行ごとのフラッシュ・開き直しでの切り詰め・開けなくても本文はメモリに残ること・`note` に経過ミリ秒が付かないこと・壁時計の形・既定の出力先・進捗フェーズが行になること） |
 | `CoreJsonTests` | `src/core/Json` | 最小 JSON（整数の表記・エスケープ・**挿入順の保持**・往復・数・`\u` とサロゲート対）と、**壊れた入力を受け付けない・深い入れ子で再帰しない**こと |
+| `CoreFilePathTests` | `src/core/FilePath` | UTF-8 のパス文字列の変換で非 ASCII の文字が変わらないことと、日本語の名前のフィクスチャをこの変換を通して開けること（Windows で ANSI コードページに解釈される不具合そのものは Linux の CI では再現しない。実機で確かめる） |
 
 いずれも無 SDK の静的ライブラリ `MinNanoStructureCore` をリンクします（登録は
 `tests/CMakeLists.txt` の `vw_add_test(<名前> <ソース> CORE FIXTURES)` の 1 行。`CORE` が

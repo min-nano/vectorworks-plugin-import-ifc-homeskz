@@ -33,6 +33,7 @@
 | 進捗の整形と配分の計算・診断ログのフェーズの行（`beginPhase`） | `core/Progress` |
 | JSON で渡された取り込み設定の当て方（`applyImportSettings`。役割は表示名で指す。M43 の `applyTestSettings` を M45 で移した） | `core/ImportSettings` |
 | 最小 JSON | `core/Json` |
+| UTF-8 のパス文字列をファイルシステムのパスへ（`utf8Path`。ファイルを開くときは必ず通す。`std::ifstream` に `std::string` を直接渡すと、Windows で非 ASCII のパスを開けない） | `core/FilePath` |
 
 **`parse/`**
 

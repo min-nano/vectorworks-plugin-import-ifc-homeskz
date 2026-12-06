@@ -16,6 +16,7 @@
 #include "parse/BuildDocument.h"
 #include "parse/Summary.h"
 #include "core/Document.h"
+#include "core/FilePath.h"
 #include "core/ImportOptions.h"
 #include "core/Trace.h"
 #include "draw/ExecuteDocument.h"
@@ -45,7 +46,7 @@ namespace HomeskzIfcImport::draw
 		// ファイルだったのかを最初に切り分けられる。
 		unsigned long long FileSizeOf(const std::string& path)
 		{
-			std::ifstream in(path, std::ios::binary | std::ios::ate);
+			std::ifstream in(core::utf8Path(path), std::ios::binary | std::ios::ate);
 			if (!in)
 				return 0;
 			const std::streamoff size = in.tellg();

@@ -162,6 +162,7 @@ if(VW_BUILD_PLUGIN OR VW_BUILD_TESTS)
 		MinNanoStructureCore STATIC
 		src/core/Document.cpp
 		src/core/DrawTiming.cpp
+		src/core/FilePath.cpp
 		src/core/Geometry.cpp
 		src/core/ImportOptions.cpp
 		src/core/ImportSettings.cpp

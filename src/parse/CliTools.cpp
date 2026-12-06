@@ -7,6 +7,7 @@
 #include "parse/CliTools.h"
 
 #include "CliRoutines.h"
+#include "core/FilePath.h"
 #include "core/ImportOptions.h"
 #include "core/ImportSettings.h"
 #include "parse/BuildDocument.h"
@@ -33,7 +34,7 @@ namespace HomeskzIfcImport::parse
 										  "ifc_missing");
 				return false;
 			}
-			const std::ifstream in(ifcPath, std::ios::binary);
+			const std::ifstream in(core::utf8Path(ifcPath), std::ios::binary);
 			if (!in)
 			{
 				status = cli::statusError("invalid_args", "IFC ファイルを開けません: " + ifcPath,

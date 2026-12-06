@@ -174,6 +174,12 @@ vw_add_test(CoreDrawTimingTests CoreDrawTimingTests.cpp CORE)
 # 上書き。src/core/ImportSettings）を読む基盤なので、後者が主目的。
 vw_add_test(CoreJsonTests CoreJsonTests.cpp CORE)
 
+# UTF-8 のパス文字列の変換（src/core/FilePath）: 非 ASCII の文字が変換で変わらないことと、
+# 日本語の名前のフィクスチャをこの変換を通して開けること。Windows で `std::string` の
+# パスが ANSI コードページで解釈される不具合の再発防止の土台（Linux では不具合そのものは
+# 再現しない）。
+vw_add_test(CoreFilePathTests CoreFilePathTests.cpp CORE FIXTURES)
+
 # Minimal STEP reader (src/parse/Step): tokeniser + entity graph exercised on
 # small synthetic STEP snippets (references, numbers, strings, enums, nested
 # lists, typed values, referrers/resolve, determinism). SDK-free.
