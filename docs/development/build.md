@@ -71,15 +71,15 @@ cmake --preset vw2026 && cmake --build --preset vw2026
 - **macOS 用の例です。** Windows は Visual Studio の生成器を使い、`HOME` も無いので、
   このプリセットは使いません（下の Windows の手順のとおり）。
 - **`VW_SDK_DIR` は各自の環境に書き換え、リポジトリの外の絶対パスにします**（`$env{HOME}/...`
-  でもよい）。`.worktreeinclude` で Claude Code の worktree へ写るのはこのファイルだけで、
-  リポジトリの中の SDK は写らないためです。環境変数 `VW_SDK_DIR` を使っているなら、
+  でもよい）。`.worktreeinclude` で Claude Code の worktree へコピーされるのはこのファイルだけで、
+  リポジトリの中の SDK はコピーされないためです。環境変数 `VW_SDK_DIR` を使っているなら、
   `cacheVariables` ごと省けばそちらが使われます（書くと環境変数より優先されます）。
   SDK を同じ場所に置けば、他のプラグインのリポジトリとも 1 つの SDK を共有できます。
 - **`jobs` はマシンに合わせます**（目安はコア数）。
 - **`RelWithDebInfo`** は、Vectorworks が落ちたとき lldb で場所を追えるようにデバッグ情報を
   付けたものです。CI の `Release` とは最適化の段（`-O2` / `-O3`）とデバッグ情報が違います
   （`NDEBUG` はどちらでも定義されます）。最適化の違いで出方の変わる不具合は再現しないことが
-  あるので、そのときは `-DCMAKE_BUILD_TYPE=Release` で作り直します。
+  あるので、そのときは `-DCMAKE_BUILD_TYPE=Release` で再構築します。
 - プリセットはスキーマの `version: 2` なので、CMake 3.20 で足ります。
 
 ## Windows
