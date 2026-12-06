@@ -1,9 +1,8 @@
 //
 //	UpdaterFlowTests.cpp
 //
-//	Tests for the update FLOWS (src/UpdaterFlow.cpp): RunStableUpdateCheckWith,
-//	RunDevUpdateCheckWith and RemoteDevUpdateWith (the swap the MCP vw_update
-//	asks for, M38). They are driven through a FAKE IUpdaterHost that
+//	Tests for the update FLOWS (src/UpdaterFlow.cpp): RunStableUpdateCheckWith
+//	and RunDevUpdateCheckWith. They are driven through a FAKE IUpdaterHost that
 //	records every call and returns canned answers, so the entire flow — each
 //	branch and the exact dialog wording — is exercised WITHOUT the Vectorworks
 //	SDK. This is still a unit test: the flow is the unit, the fake host is a test
@@ -456,7 +455,7 @@ TEST(dev_selecting_a_build_installs_it)
 	if (args.size() == 3)
 	{
 		CHECK_EQ(args[1], "https://ex.com/y.zip"); // the SECOND candidate
-		CHECK_EQ(args[2], "min-nano_structureDev");
+		CHECK_EQ(args[2], "min-nano_structure");
 	}
 	// Like the stable channel, success is reported by the restart question.
 	CHECK_EQ(static_cast<std::size_t>(h.informs.size()), static_cast<std::size_t>(0));
@@ -471,6 +470,67 @@ TEST(dev_selecting_a_build_installs_it)
 		CHECK_EQ(h.asks[0][3], "後で");
 	}
 	CHECK_EQ(h.restartCount, 0);
+}
+
+// 本番と開発版は同じフォルダへ入るので、開発版の選択肢の末尾に本番のリリースを並べ、
+// 開発版から本番へ戻れるようにする。
+TEST(dev_picker_offers_the_release_last)
+{
+	FakeHost h;
+	h.qDevOut = "installed=run1234\n"
+				"build\taaa1111\tfeature/x\thttps://ex.com/x.zip\n";
+	h.qStableOut = "installed=run1234\nlatest=rel9999\nurl=https://ex.com/rel.zip\n";
+	h.pickAnswer = 2;		// entry 2 -> the release
+	h.askAnswers = {false}; // restart: later
+	h.doInstallOut = "ok";
+	RunDevUpdateCheckWith(h, UpdateCheckKind::Manual, "main", "run1234", kRunningShell);
+
+	CHECK_EQ(static_cast<std::size_t>(h.lastPickItems.size()), static_cast<std::size_t>(3));
+	if (h.lastPickItems.size() == 3)
+		CHECK_EQ(h.lastPickItems[2], "みんなの構造設計支援（リリース版）  (rel9999)");
+	std::vector<std::string> args = h.DoInstallArgs();
+	CHECK_EQ(static_cast<std::size_t>(args.size()), static_cast<std::size_t>(3));
+	if (args.size() == 3)
+		CHECK_EQ(args[1], "https://ex.com/rel.zip");
+	CHECK_EQ(static_cast<std::size_t>(h.asks.size()), static_cast<std::size_t>(1));
+	if (h.asks.size() == 1)
+	{
+		CHECK_EQ(h.asks[0][0], "みんなの構造設計支援をインストールしました。");
+		CHECK_EQ(h.asks[0][1].rfind("build: rel9999\n\n", 0), static_cast<std::size_t>(0));
+	}
+}
+
+// 開発版のプレリリースが 1 つも残っていなくても（PR が閉じた後）、本番へ戻れる。
+TEST(dev_picker_offers_the_release_when_no_prerelease_is_left)
+{
+	FakeHost h;
+	h.qDevOut = "installed=run1234\ninstalled-branch=feature/gone\n";
+	h.qStableOut = "installed=run1234\nlatest=rel9999\nurl=https://ex.com/rel.zip\n";
+	h.pickAnswer = 0; // keep current
+	RunDevUpdateCheckWith(h, UpdateCheckKind::Manual, "feature/gone", "run1234", kRunningShell);
+
+	CHECK_EQ(h.pickCount, 1);
+	CHECK_EQ(static_cast<std::size_t>(h.lastPickItems.size()), static_cast<std::size_t>(2));
+	CHECK_EQ(h.CountScript("do-install"), 0);
+}
+
+// リリースを確認できなければ、並べずに開発版の選択を続ける。
+TEST(dev_picker_omits_the_release_when_it_cannot_be_checked)
+{
+	FakeHost h;
+	h.qDevOut = "installed=run1234\n"
+				"build\taaa1111\tfeature/x\thttps://ex.com/x.zip\n";
+	h.qStableOut = "error=offline\n";
+	h.pickAnswer = 0;
+	RunDevUpdateCheckWith(h, UpdateCheckKind::Manual, "main", "run1234", kRunningShell);
+	CHECK_EQ(static_cast<std::size_t>(h.lastPickItems.size()), static_cast<std::size_t>(2));
+
+	FakeHost silent;
+	silent.qDevOut = "installed=run1234\ninstalled-branch=feature/x\n";
+	silent.qStableOut = "installed=run1234\nlatest=rel9999\nurl=https://ex.com/rel.zip\n";
+	RunDevUpdateCheckWith(silent, UpdateCheckKind::Silent, "feature/x", "run1234", kRunningShell);
+	// 取り込みに付随する確認では、リリースを確認しない（同じブランチの新しいビルドだけ）。
+	CHECK_EQ(silent.CountScript("q-stable"), 0);
 }
 
 TEST(dev_restart_button_restarts_vectorworks)
@@ -629,7 +689,7 @@ TEST(dev_silent_check_offers_the_same_branchs_newer_build)
 	if (args.size() == 3)
 	{
 		CHECK_EQ(args[1], "https://ex.com/x.zip"); // 同じブランチのほう
-		CHECK_EQ(args[2], "min-nano_structureDev");
+		CHECK_EQ(args[2], "min-nano_structure");
 	}
 	// 最初に出るのは「入れますか？」で、勝手には入れない。
 	if (!h.asks.empty())
@@ -855,180 +915,6 @@ TEST(install_without_a_shell_line_falls_back_to_restart)
 
 	CHECK_EQ(h.askCount, 2);
 	CHECK_EQ(h.dropCount, 0);
-}
-
-// ---------------------------------------------------------------------------
-// MCP の vw_update が頼む入れ替え（RemoteDevUpdateWith。M38）。
-//
-// **ダイアログを 1 枚も出さず、結末を値で返す。** 誰も見ていない Vectorworks にモーダルの
-// ダイアログを出すと、そこで止まる。再起動するかは頼んだ側（Claude）が決める。
-// ---------------------------------------------------------------------------
-
-TEST(remote_update_installs_the_same_branchs_new_build_silently)
-{
-	FakeHost h;
-	h.qDevOut = "installed=run1234\n"
-				"build\taaa1111\tDev: feature/x (aaa1111)\thttps://ex.com/x.zip\tfeature/x\n"
-				"build\tbbb2222\tDev: other (bbb2222)\thttps://ex.com/y.zip\tother\n";
-	h.doInstallOut = std::string("installed-shell=") + kRunningShell + "\nok";
-	const RemoteUpdateResult r = RemoteDevUpdateWith(h, "feature/x", "run1234", kRunningShell, "");
-
-	CHECK(r.outcome == RemoteUpdateOutcome::Installed);
-	CHECK_EQ(r.commit, "aaa1111");
-	CHECK_EQ(h.askCount, 0);
-	CHECK_EQ(h.pickCount, 0);
-	CHECK_EQ(h.restartCount, 0);
-	CHECK_EQ(static_cast<std::size_t>(h.informs.size()), static_cast<std::size_t>(0));
-	CHECK_EQ(h.CountScript("do-install"), 1);
-	CHECK_EQ(h.dropCount, 1);
-	const std::vector<std::string> args = h.DoInstallArgs();
-	if (args.size() == 3)
-		CHECK_EQ(args[1], "https://ex.com/x.zip");
-}
-
-TEST(remote_update_waits_when_nothing_new_matches)
-{
-	// そのブランチのビルドは、いまインストールされているものだけ。
-	FakeHost h;
-	h.qDevOut = "installed=run1234\n"
-				"build\trun1234\tDev: feature/x (run1234)\thttps://ex.com/x.zip\tfeature/x\n"
-				"build\tbbb2222\tDev: other (bbb2222)\thttps://ex.com/y.zip\tother\n";
-	const RemoteUpdateResult r = RemoteDevUpdateWith(h, "feature/x", "run1234", kRunningShell, "");
-	CHECK(r.outcome == RemoteUpdateOutcome::NoNewBuild);
-	CHECK_EQ(h.CountScript("do-install"), 0);
-}
-
-TEST(remote_update_says_the_current_branch_has_no_builds)
-{
-	// いまのブランチの PR が閉じてビルドが消えた。「新しいビルドは無い」とは返さない。
-	FakeHost h;
-	h.qDevOut = "installed=run1234\n"
-				"build\tbbb2222\tDev: other (bbb2222)\thttps://ex.com/y.zip\tother\n";
-	const RemoteUpdateResult r = RemoteDevUpdateWith(h, "feature/x", "run1234", kRunningShell, "");
-	CHECK(r.outcome == RemoteUpdateOutcome::NoSuchBranch);
-	CHECK(r.message.find("feature/x") != std::string::npos);
-	CHECK(r.message.find("other") != std::string::npos);
-	CHECK_EQ(h.CountScript("do-install"), 0);
-}
-
-TEST(remote_update_uses_the_installed_line_not_the_shells_sha)
-{
-	// **本体だけを入れ替えたあと。** 殻の sha（run1234）は古いままだが、ディスク上は
-	// もう aaa1111 になっている。殻の sha を基準にすると同じビルドを入れ直す。
-	FakeHost h;
-	h.qDevOut = "installed=aaa1111\n"
-				"build\taaa1111\tDev: feature/x (aaa1111)\thttps://ex.com/x.zip\tfeature/x\n";
-	const RemoteUpdateResult r = RemoteDevUpdateWith(h, "feature/x", "run1234", kRunningShell, "");
-	CHECK(r.outcome == RemoteUpdateOutcome::NoNewBuild);
-	CHECK_EQ(h.CountScript("do-install"), 0);
-}
-
-TEST(remote_update_follows_the_installed_branch_not_the_shells)
-{
-	// 殻のブランチを基準にすると、手で別のブランチへ乗り換えた利用者の図面で、前の
-	// ブランチのビルドを断りなく入れ直してしまう。
-	FakeHost h;
-	h.qDevOut = "installed=bbb2222\n"
-				"installed-branch=feature/b\n"
-				"build\tbbb9999\tDev: feature/b (bbb9999)\thttps://ex.com/b9.zip\tfeature/b\n"
-				"build\taaa9999\tDev: feature/a (aaa9999)\thttps://ex.com/a9.zip\tfeature/a\n";
-	h.doInstallOut = std::string("installed-shell=") + kRunningShell + "\nok";
-	const RemoteUpdateResult r = RemoteDevUpdateWith(h, "feature/a", "aaa1111", kRunningShell, "");
-
-	CHECK(r.outcome == RemoteUpdateOutcome::Installed);
-	CHECK_EQ(r.commit, "bbb9999");
-	const std::vector<std::string> args = h.DoInstallArgs();
-	if (args.size() == 3)
-		CHECK_EQ(args[1], "https://ex.com/b9.zip");
-}
-
-TEST(remote_update_reports_a_failed_check_without_a_dialog)
-{
-	FakeHost h;
-	h.qDevOut = "error=リリース一覧を取得できませんでした。\n";
-	const RemoteUpdateResult r = RemoteDevUpdateWith(h, "feature/x", "run1234", kRunningShell, "");
-	CHECK(r.outcome == RemoteUpdateOutcome::CheckFailed);
-	CHECK_EQ(r.message, "リリース一覧を取得できませんでした。");
-	CHECK_EQ(static_cast<std::size_t>(h.informs.size()), static_cast<std::size_t>(0));
-
-	FakeHost h2;
-	h2.qDevStarts = false;
-	CHECK(RemoteDevUpdateWith(h2, "feature/x", "run1234", kRunningShell, "").outcome ==
-		  RemoteUpdateOutcome::CheckFailed);
-}
-
-TEST(remote_update_reports_install_failure_and_shell_change)
-{
-	FakeHost h;
-	h.qDevOut = "installed=run1234\n"
-				"build\taaa1111\tDev: feature/x (aaa1111)\thttps://ex.com/x.zip\tfeature/x\n";
-	h.doInstallOut = "error=zip を展開できませんでした。\n";
-	const RemoteUpdateResult failed =
-		RemoteDevUpdateWith(h, "feature/x", "run1234", kRunningShell, "");
-	CHECK(failed.outcome == RemoteUpdateOutcome::Failed);
-	CHECK_EQ(failed.message, "zip を展開できませんでした。");
-	CHECK_EQ(h.dropCount, 0);
-
-	// 殻まで変わった。入ってはいるが、この実行では反映できない＝アンロードしない。
-	FakeHost h2;
-	h2.qDevOut = h.qDevOut;
-	h2.doInstallOut = "installed-shell=other-shell\nok";
-	const RemoteUpdateResult restart =
-		RemoteDevUpdateWith(h2, "feature/x", "run1234", kRunningShell, "");
-	CHECK(restart.outcome == RemoteUpdateOutcome::NeedsRestart);
-	CHECK_EQ(restart.commit, "aaa1111");
-	CHECK_EQ(h2.dropCount, 0);
-	CHECK_EQ(h2.restartCount, 0);
-
-	// アンロードできなかった（本体のコードがまだ走っている）。
-	FakeHost h3;
-	h3.qDevOut = h.qDevOut;
-	h3.doInstallOut = std::string("installed-shell=") + kRunningShell + "\nok";
-	h3.dropAnswer = false;
-	CHECK(RemoteDevUpdateWith(h3, "feature/x", "run1234", kRunningShell, "").outcome ==
-		  RemoteUpdateOutcome::Failed);
-}
-
-TEST(remote_update_installs_the_named_branch)
-{
-	// **ブランチを名指しすれば、そのブランチの最新を入れる**（別の PR へ乗り換えるとき）。
-	FakeHost h;
-	h.qDevOut = "installed=run1234\n"
-				"installed-branch=feature/x\n"
-				"build\taaa1111\tDev: feature/x (aaa1111)\thttps://ex.com/x.zip\tfeature/x\n"
-				"build\tbbb2222\tDev: other (bbb2222)\thttps://ex.com/y.zip\tother\n";
-	h.doInstallOut = std::string("installed-shell=") + kRunningShell + "\nok";
-	const RemoteUpdateResult r =
-		RemoteDevUpdateWith(h, "feature/x", "run1234", kRunningShell, "other");
-
-	CHECK(r.outcome == RemoteUpdateOutcome::Installed);
-	CHECK_EQ(r.branch, "other");
-	CHECK_EQ(r.previous, "run1234");
-	CHECK_EQ(r.commit, "bbb2222");
-	CHECK_EQ(static_cast<std::size_t>(h.informs.size()), static_cast<std::size_t>(0));
-	CHECK_EQ(h.askCount, 0);
-	const std::vector<std::string> args = h.DoInstallArgs();
-	if (args.size() == 3)
-		CHECK_EQ(args[1], "https://ex.com/y.zip");
-}
-
-TEST(remote_update_rejects_a_branch_without_dev_builds)
-{
-	// **main を名指しした**（開発版は PR のブランチからしかビルドされない）。「新しい
-	// ビルドは無い」と返すと、待てばビルドされるかのように読めてしまう。
-	FakeHost h;
-	h.qDevOut = "installed=run1234\n"
-				"build\taaa1111\tDev: feature/x (aaa1111)\thttps://ex.com/x.zip\tfeature/x\n"
-				"build\taaa0000\tDev: feature/x (aaa0000)\thttps://ex.com/x0.zip\tfeature/x\n"
-				"build\tbbb2222\tDev: other (bbb2222)\thttps://ex.com/y.zip\tother\n";
-	const RemoteUpdateResult r =
-		RemoteDevUpdateWith(h, "feature/x", "run1234", kRunningShell, "main");
-	CHECK(r.outcome == RemoteUpdateOutcome::NoSuchBranch);
-	CHECK_EQ(r.branch, "main");
-	CHECK(r.message.find("「main」") != std::string::npos);
-	CHECK(r.message.find("feature/x, other") != std::string::npos); // 重複せず、出現順
-	CHECK_EQ(h.CountScript("do-install"), 0);
-	CHECK_EQ(static_cast<std::size_t>(h.informs.size()), static_cast<std::size_t>(0));
 }
 
 // ---------------------------------------------------------------------------

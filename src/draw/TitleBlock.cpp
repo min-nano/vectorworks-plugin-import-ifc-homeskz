@@ -63,8 +63,8 @@ namespace HomeskzIfcImport::draw
 
 		// 図面枠 PIO を 1 つ生成する（生成できなければ nil）。**定義の用意
 		// （PrepareCustomObjectDefinition）は生成の直前に行う**——最初の 1 個で
-		// 「オブジェクトの設定」ダイアログが表示されると、無人で実行される実機テストの周（MCP の
-		// vw_run_test）がそこで止まる（draw/DrawUtil.h の PrepareCustomObjectDefinition）。
+		// 「オブジェクトの設定」ダイアログが表示されると、ダイアログを出さない取り込みが
+		// そこで止まる（draw/DrawUtil.h の PrepareCustomObjectDefinition）。
 		MCObjectHandle CreateTitleBlock()
 		{
 			PrepareCustomObjectDefinition(kTitleBlockPlugin);

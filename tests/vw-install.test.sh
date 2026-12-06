@@ -329,6 +329,74 @@ cat >"$NOZIP_JSON" <<'JSON'
 JSON
 check_eq "$(RUN release_zip "$NOZIP_JSON" "" || true)" "" "no candidate -> empty"
 
+# 版ごとのアセット（docs/development/auto-update/versions.md）。2025 用は
+# `<name>.vwlibrary-vw2025.zip` で並び、**--vw 2025 のときだけ**選ぶ。2025 のときに 2026 用へ
+# 倒さず、2026 のときに 2025 用を拾わない（拾うと別の版の Plug-Ins へ入る）。
+BOTH_JSON="$WORK/both-versions.json"
+cat >"$BOTH_JSON" <<'JSON'
+{
+  "assets": [
+    { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+      "browser_download_url": "https://example.test/dl/vw2025.zip" },
+    { "name": "min-nano_structure.vwlibrary.zip",
+      "browser_download_url": "https://example.test/dl/vw2026.zip" }
+  ]
+}
+JSON
+ONLY2025_JSON="$WORK/only-2025.json"
+cat >"$ONLY2025_JSON" <<'JSON'
+{ "assets": [ { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+                "browser_download_url": "https://example.test/dl/vw2025.zip" } ] }
+JSON
+
+t "release_zip picks the untagged asset for 2026"
+check_eq "$(TARGET_VERSION=2026 RUN release_zip "$BOTH_JSON" "")" \
+	"$(printf 'https://example.test/dl/vw2026.zip\tmin-nano_structure')" "2026 -> untagged"
+check_eq "$(TARGET_VERSION=2026 RUN release_zip "$ONLY2025_JSON" "" || true)" "" \
+	"2026 never picks the 2025 asset"
+
+t "release_zip picks the version-tagged asset for 2025 and reports the plug-in name"
+check_eq "$(TARGET_VERSION=2025 RUN release_zip "$BOTH_JSON" "")" \
+	"$(printf 'https://example.test/dl/vw2025.zip\tmin-nano_structure')" "suffix match, 2025"
+check_eq "$(TARGET_VERSION=2025 RUN release_zip "$BOTH_JSON" "min-nano_structure")" \
+	"$(printf 'https://example.test/dl/vw2025.zip\tmin-nano_structure')" "exact match, 2025"
+check_eq "$(TARGET_VERSION=2025 RUN release_zip "$REL_JSON" "" || true)" "" \
+	"2025 never falls back to the 2026 asset"
+
+t "check_target_version fills the default Plug-Ins folder from --vw"
+out="$( set -euo pipefail
+	# shellcheck source=/dev/null
+	source "$SCRIPT"
+	HOME=/h PLUGINS_DIR=""
+	parse_args --vw 2025
+	check_target_version
+	printf '%s|%s' "$TARGET_VERSION" "$PLUGINS_DIR" )"
+check_eq "$out" "2025|/h/Library/Application Support/Vectorworks/2025/Plug-Ins" "--vw 2025"
+
+t "check_target_version keeps an explicit --plugins-dir"
+out="$( set -euo pipefail
+	# shellcheck source=/dev/null
+	source "$SCRIPT"
+	PLUGINS_DIR=""
+	parse_args --plugins-dir /p --vw 2025
+	check_target_version
+	printf '%s' "$PLUGINS_DIR" )"
+check_eq "$out" "/p" "explicit folder wins"
+
+t "main --machine rejects a malformed --vw"
+dest="$WORK/plugins-machine-badvw"
+out="$(RUN main --machine --zip "$WORK/never-read.zip" --plugins-dir "$dest" --vw 20x5)"
+check_contains "$out" "error=Vectorworks の版が正しくありません" "bad version -> error= (before touching the zip)"
+check_not_contains "$out" "ok" "nothing installed"
+
+t "an unreadable VW_TARGET_VERSION from the environment falls back to 2026"
+out="$( set -euo pipefail
+	export VW_TARGET_VERSION='../x'
+	# shellcheck source=/dev/null
+	source "$SCRIPT"
+	printf '%s' "$TARGET_VERSION" )"
+check_eq "$out" "2026" "garbage env -> 2026 (an update must not fail on it)"
+
 # ===========================================================================
 # parse_args — **unknown options must be ignored, not fatal.** A NEWER updater
 # may hand an OLDER in-zip installer an option it has never heard of; refusing

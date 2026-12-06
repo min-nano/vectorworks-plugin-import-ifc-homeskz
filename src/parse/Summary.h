@@ -105,9 +105,10 @@ namespace HomeskzIfcImport::parse
 	// kElements 表の順で返す。formatLogResult が文章に組み上げているのと同じ数字を、
 	// **整形せずに**渡す口である。
 	//
-	// **なぜ生の数字で要るか**: 実機フィードバック（parse/Feedback）は周回どうしで内訳を
-	// 突き合わせて「前回から何が増えたか」を出す。整形済みの文章から数字を読み戻す形に
-	// すると、文言を直した瞬間に差分が壊れる——表を読むのは表からにする。
+	// **なぜ生の数字で要るか**: 内訳を機械が読む側（M23〜M44 の実機テストの報告、今後の
+	// CLI の `ifc_summary`。docs/dev-notes/design/cli-provider.md）は数字を値で受け取る。
+	// 整形済みの文章から数字を読み戻す形にすると、文言を直した瞬間に壊れる——表を読むのは
+	// 表からにする。
 	struct ElementRow
 	{
 		std::string label;		  // 表示名（例: "横架材"）
@@ -119,9 +120,9 @@ namespace HomeskzIfcImport::parse
 	std::vector<ElementRow> elementRows(const core::Document& document,
 										const core::DrawCounts& counts);
 
-	// 結末を表す短い日本語（"成功" / "問題あり" …）。**診断ログの結果行と実機
-	// フィードバックの見出しが同じ語を使う**ための 1 か所（言い方が 2 つに割れると、
-	// 同じ取り込みの報告が場所によって違う結末を名乗る）。
+	// 結末を表す短い日本語（"成功" / "問題あり" …）。**結末を言う場所が同じ語を使う**
+	// ための 1 か所（言い方が 2 つに割れると、同じ取り込みの報告が場所によって違う結末を
+	// 名乗る。M44 までは診断ログの結果行と実機テストの報告の見出しが共有していた）。
 	const char* importStatusWord(ImportStatus status);
 
 	// **インポート完了ダイアログの本文**（M19）。読むのは「どのファイルを・成功したのか・
@@ -188,8 +189,8 @@ namespace HomeskzIfcImport::parse
 
 	// **描画側の注意・記録（改行区切り）を読める幅へ折る。** 100 字を超える行は「見出し:」の
 	// 下へ項目（" / "・"。"、それでも長ければ ", " で区切る。括弧の中では区切らない）を
-	// 2 字下げて並べる。空行は除く。診断ログの結果（formatLogResult）と実機テストの報告
-	// （parse/Feedback）が同じ形で見せるために共有する。
+	// 2 字下げて並べる。空行は除く。診断ログの結果（formatLogResult）が使う（M44 までは
+	// 実機テストの報告も同じ形で見せるために共有していた）。
 	std::string foldRecordLines(const std::string& text);
 
 	// **取り込み設定（置換するシンボルの対応）の記録**。設定ダイアログで選んだ結果を

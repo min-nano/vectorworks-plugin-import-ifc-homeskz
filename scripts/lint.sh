@@ -11,9 +11,11 @@
 #   * cmake-lint            — bug-prone CMake patterns
 #   * actionlint            — GitHub workflow validity (+ shellcheck on inline
 #                             run: scripts)
-#   * shellcheck            — the stand-alone scripts/*.sh
+#   * shellcheck            — the stand-alone scripts/*.sh and scripts/review/*.sh
 #   * PSScriptAnalyzer      — PowerShell static analysis for scripts/*.ps1
 #                             (PSScriptAnalyzerSettings.psd1)
+#   * ruff                  — format + lint of scripts/review/ (the auto-review
+#                             script; scripts/review/ruff.toml)
 #   * yamllint              — structural YAML style (.yamllint.yaml)
 #   * editorconfig-checker  — final newline / trailing whitespace / UTF-8 / LF
 #                             across every text file (.editorconfig)
@@ -21,7 +23,8 @@
 # Usage:
 #   scripts/lint.sh            # check only; non-zero exit if anything is off
 #   scripts/lint.sh --fix      # auto-fix what can be fixed (clang-format,
-#                              # clang-tidy, cmake-format, PSScriptAnalyzer),
+#                              # clang-tidy, cmake-format, PSScriptAnalyzer,
+#                              # ruff),
 #                              # then check the rest
 #
 # Any tool that is not installed is reported and skipped, so a partial local run
@@ -151,10 +154,10 @@ fi
 # Run shellcheck over the stand-alone shell scripts. (A comment must not start
 # with the word "shellcheck" or the tool reads it as a directive.)
 if have shellcheck; then
-	echo "==> shellcheck (scripts/*.sh)"
+	echo "==> shellcheck (scripts/*.sh scripts/review/*.sh)"
 	# -x: source した先（vw-token.sh）まで読ませる。付けないと「その先は解析していない」
 	# という警告（SC1091）で失敗する。
-	shellcheck -x scripts/*.sh
+	shellcheck -x scripts/*.sh scripts/review/*.sh
 	report "shellcheck"
 else
 	skip "shellcheck" "apt-get install shellcheck"
@@ -189,6 +192,21 @@ if have pwsh; then
 	fi
 else
 	skip "pwsh (PSScriptAnalyzer)" "install PowerShell 7 (pwsh)"
+fi
+
+# ---------------------------------------------------------------------------
+# ruff — format + lint of the auto-review script (scripts/review/). With --fix,
+# reformat and apply the safe fixes first.
+if have ruff; then
+	echo "==> ruff (scripts/review)"
+	if [ "$FIX" -eq 1 ]; then
+		ruff format scripts/review
+		ruff check --fix scripts/review
+	fi
+	ruff format --check scripts/review && ruff check scripts/review
+	report "ruff"
+else
+	skip "ruff" "pip install ruff"
 fi
 
 # ---------------------------------------------------------------------------

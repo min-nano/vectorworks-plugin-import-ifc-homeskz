@@ -1,0 +1,4 @@
+# 自動レビューのスクリプト（review.py）の整形と検査（ruff。docs/development/ci/pr-review.md）。
+# 規則は既定のまま、桁数のみ .editorconfig の他の言語に揃える。ruff は最も近い設定を読むため、
+# scripts/ の他の Python（ruff の対象外）には作用しない。
+line-length = 100

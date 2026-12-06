@@ -50,6 +50,14 @@
 # 言い切れない結論（success / skipped / neutral 以外で、失敗側にも無いもの）が
 # 混ざったとき。
 #
+# **自動レビュー（`review / ` で始まるチェック）は待たない。** ci.yml は検査・テスト・ビルドの後に
+# 自動レビューを呼び出すので、それまで待つとレビュー準備完了の PR では待機が数十分延びる。
+# レビューの結果は、クラウドのセッションは PR の購読で、ローカルのセッションは
+# `gh pr view --comments` で読む（docs/development/ci/pr-review.md）。その代わり、ci.yml の
+# チェック（`lint / `・`test / `・`build / ` で始まるもの）がある commit では、集約の `result` が
+# 現れて終わるまで待つ。`result` は needs で後から作られるので、それを待たないと、検査・テスト・ビルドが
+# 揃った瞬間を「全部終わった」と取り違えうる。
+#
 # `timed-out-waiting` / `api-error` は「CI が失敗した」ではなく**待機側が見届けられ
 # なかった**という意味で、CI 自体はまだ動いているかもしれない（同じ行に合流用の
 # コマンドが出る）。
@@ -202,10 +210,20 @@ resolve_head() {
 # 誤読するのを防ぐため（実際にそれで取り違えた）。
 BAD_CONCLUSIONS='["failure","timed_out","cancelled","action_required","startup_failure","stale"]'
 
+# 待たないチェックの名前の接頭辞（ci.yml の review ジョブが呼ぶ review.yml のジョブ）と、ci.yml の
+# チェックがあるときに必ず待つ集約のチェックの名前。ci.yml のチェックかどうかは、result が
+# 集約する呼び出し（lint・test・build）の接頭辞で判断する（" / " を含むだけでは判断しない。
+# stable-release-healthcheck.yml の rebuild / … も同じ形だが、result を持たない）。どれも ci.yml の
+# ジョブの ID で決まる。
+REVIEW_PREFIX='review / '
+RESULT_CHECK='result'
+CI_CHECK_PATTERN='^(lint|test|build) / '
+
 CHECKS_BODY=""
 STATUS_BODY=""
 CHECK_CONCLUSION=""
 GRACE_BASE=0
+SKIPPED_REVIEW=0
 
 # probe_checks: 対象コミットのチェックを 1 回調べる（poll_until 用の probe）。
 #
@@ -216,7 +234,7 @@ GRACE_BASE=0
 # 締切・生存出力・API 連続失敗の打ち切りは poll_until が持つので、ここは状態を
 # 調べるだけでよい。
 #
-# shellcheck disable=SC2317,SC2329 # poll_until から名前で間接的に呼ばれる。
+# shellcheck disable=SC2317,SC2329 # poll_until から名前で間接的に呼ばれる（0.11 以降は SC2329）。
 probe_checks() {
 	local code total completed pending head
 
@@ -230,9 +248,18 @@ probe_checks() {
 		return 3
 	fi
 
+	# 自動レビューのチェックを除く（以後の判定と一覧の表示は、除いた後のものを使う）。
+	local all filtered
+	all="$(jq -r '.check_runs | length' "$CHECKS_BODY" 2>/dev/null)"
+	filtered="$(jq -c --arg p "$REVIEW_PREFIX" \
+		'.check_runs |= map(select(.name | startswith($p) | not))' "$CHECKS_BODY" 2>/dev/null)" ||
+		return 3
+	printf '%s\n' "$filtered" >"$CHECKS_BODY"
+
 	total="$(jq -r '.check_runs | length' "$CHECKS_BODY" 2>/dev/null)"
 	completed="$(jq -r '[.check_runs[] | select(.status == "completed")] | length' "$CHECKS_BODY" 2>/dev/null)"
-	[ -n "$total" ] || return 3
+	[ -n "$total" ] && [ -n "$all" ] || return 3
+	SKIPPED_REVIEW=$((all - total))
 
 	if [ "$total" -eq 0 ]; then
 		if [ "$((POLL_ELAPSED - GRACE_BASE))" -lt "$GRACE" ]; then
@@ -245,6 +272,18 @@ probe_checks() {
 
 	POLL_STATUS="checks=${completed}/${total} 完了"
 	[ "$completed" -eq "$total" ] || return 1
+
+	# ci.yml のチェック（CI_CHECK_PATTERN に合う呼び出し先のジョブ）があるのに、集約の result が
+	# まだ無ければ待つ（needs で後から作られるため）。
+	local need_result
+	need_result="$(jq -r --arg r "$RESULT_CHECK" --arg c "$CI_CHECK_PATTERN" '
+		if ([.check_runs[] | select(.name | test($c))] | length) > 0
+		   and ([.check_runs[] | select(.name == $r)] | length) == 0
+		then "yes" else "no" end' "$CHECKS_BODY" 2>/dev/null)"
+	if [ "$need_result" = "yes" ]; then
+		POLL_STATUS="checks=${completed}/${total} 完了 / ${RESULT_CHECK} を待っています"
+		return 1
+	fi
 
 	# チェックランが全部終わっていても、旧来のコミットステータス（Actions 以外の
 	# 連携が付けるもの）が pending のことがある。0 件のときは state が "pending" に
@@ -341,6 +380,11 @@ case "$CONCLUSION" in
 	success | failure | unknown)
 		echo
 		print_checks
+		if [ "$SKIPPED_REVIEW" -gt 0 ]; then
+			echo
+			echo "(自動レビューのチェック ${SKIPPED_REVIEW} 件（${REVIEW_PREFIX}…）は待っていません。"
+			echo "  結果は PR のレビューとして届きます)"
+		fi
 		;;
 	no-checks)
 		echo

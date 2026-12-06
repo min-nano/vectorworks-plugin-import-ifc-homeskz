@@ -28,6 +28,9 @@ name: Lint
 #                     scripts/ (unapproved verbs, unused params, unsafe patterns),
 #                     per PSScriptAnalyzerSettings.psd1. Scoped to the production
 #                     scripts like clang-tidy/shellcheck, not the tests.
+#   * ruff          — formatting and lint for the auto-review script
+#                     (scripts/review/review.py), per scripts/review/ruff.toml.
+#                     The other Python helpers under scripts/ are not in scope.
 #   * yamllint      — structural YAML style (.yamllint.yaml) for the workflows
 #                     and Dependabot config.
 #   * editorconfig  — final newline, no trailing whitespace, UTF-8 and LF across
@@ -45,18 +48,14 @@ name: Lint
 #     actionlint
 #     shellcheck -x scripts/*.sh
 #     pwsh -c 'Invoke-ScriptAnalyzer -Path scripts -Settings ./PSScriptAnalyzerSettings.psd1'
+#     ruff format --check scripts/review && ruff check scripts/review
 #     yamllint --strict .
 #     editorconfig-checker
 
+# ci.yml から呼び出される（workflow_call）。起点のイベント（main への push・PR）と、同じ PR の
+# 実行を新しい push で停止する concurrency は ci.yml が持つ（docs/development/ci/README.md）。
 on:
-  push:
-    branches: [main]
-  pull_request:
-
-# One lint run per ref; a new push cancels an in-flight run for that ref.
-concurrency:
-  group: lint-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_call:
 
 permissions:
   contents: read
@@ -70,6 +69,7 @@ env:
   ACTIONLINT_VERSION: "v1.7.12"
   EDITORCONFIG_CHECKER_VERSION: "v3.8.0"
   PSSCRIPTANALYZER_VERSION: "1.24.0"    # PowerShell static analysis
+  RUFF_VERSION: "0.17.6"    # Python (scripts/review/) format + lint
 
 jobs:
   clang-format:
@@ -156,7 +156,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -184,7 +184,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "stable"
 
@@ -213,7 +213,7 @@ jobs:
           shellcheck --version
           # -x: source した先（vw-token.sh）まで読ませる。付けないと「その先は解析
           # していない」という警告（SC1091）で失敗する。
-          shellcheck -x scripts/*.sh
+          shellcheck -x scripts/*.sh scripts/review/*.sh
 
   # PSScriptAnalyzer over the stand-alone PowerShell scripts (scripts/vw-update.ps1
   # / vw-install.ps1 / vw-uninstall.ps1 / vw-token.ps1). This is PowerShell's
@@ -265,7 +265,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -274,6 +274,30 @@ jobs:
 
       - name: Run yamllint
         run: yamllint --strict .
+
+  # ruff over the auto-review script (scripts/review/review.py — the Claude Agent
+  # SDK driver that review.yml's review job runs). Format check and lint, both with
+  # ruff's defaults except the 100-column limit in scripts/review/ruff.toml. The
+  # older Python helpers elsewhere under scripts/ are deliberately out of scope.
+  ruff:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        run: pip install "ruff==${RUFF_VERSION}"
+
+      - name: Run ruff
+        run: |
+          set -euo pipefail
+          ruff format --check scripts/review
+          ruff check scripts/review
 
   # Universal whitespace/encoding hygiene across EVERY text file: a final
   # newline, no trailing whitespace, UTF-8, LF line endings. This is what the
@@ -286,7 +310,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "stable"
 

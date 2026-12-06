@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 #
 # vw-update.sh — download the latest CI build of the min-nano_structure Vectorworks plug-in
-# and install it into your Vectorworks 2026 Plug-Ins folder.
+# and install it into your Vectorworks Plug-Ins folder (2026, or 2025 with
+# VW_TARGET_VERSION=2025 — see "Overridable via environment" below).
 #
-# Two channels, two separately-named plug-ins that can be installed at once:
+# One plug-in ("min-nano_structure.vwlibrary"), two kinds of build that replace
+# each other (docs/development/auto-update/channels.md):
 #
-#   stable  -> "min-nano_structure.vwlibrary"     from the rolling "stable" release (main).
-#   dev     -> "min-nano_structureDev.vwlibrary"  from a per-branch "dev-<branch>" prerelease;
-#              you pick which branch's build to install.
+#   stable  -> the latest release (GitHub's "latest": the newest build of main,
+#              tagged 0.0.0-<sha>).
+#   dev     -> a pull request's prerelease (tagged dev-<slug>-<PR>-<sha>); you pick
+#              which branch's newest build to install.
 #
 # Flow: check the latest build, tell you whether a newer one is available, then
 # let you choose: 更新しない / 更新だけ (skip / update only). These interactive
@@ -31,11 +34,6 @@
 #   do-install <url> <name>   Download+install <name>.vwlibrary; print
 #                             [installed-shell=<id>] then "ok", or
 #                             error=<message>. No dialogs.
-#   q-pr-state <branch>...    For each branch, whether it still has an open PR:
-#                             "pr-state<TAB><open|closed|none|error><TAB><branch>".
-#                             The dev build's test rounds use it to clean up the
-#                             temp drawings of branches whose PR was closed/merged
-#                             (src/core/FeedbackScratch.h). No dialogs.
 #
 # The interactive stable/dev modes below are the manual, run-from-a-terminal
 # fallback and keep using macOS (osascript) dialogs.
@@ -57,7 +55,6 @@
 #   ./scripts/vw-update.sh q-stable                 # (used by the plug-in)
 #   ./scripts/vw-update.sh q-dev                    # (used by the plug-in)
 #   ./scripts/vw-update.sh do-install <url> <name>  # (used by the plug-in)
-#   ./scripts/vw-update.sh q-pr-state <branch>...   # (used by the plug-in)
 #
 # Requirements: macOS only. Uses tools that ship with macOS (curl, plutil,
 # unzip, codesign, xattr, osascript) — no Homebrew, and because the repository
@@ -65,19 +62,47 @@
 # vw-token.sh finds one (env / keychain / `gh`), to lift the API rate limit.
 #
 # Overridable via environment:
-#   VW_REPO         owner/repo             (default below)
-#   VW_PLUGINS_DIR  Vectorworks Plug-Ins   (default: user folder for VW 2026)
+#   VW_REPO            owner/repo             (default below)
+#   VW_TARGET_VERSION  Vectorworks の版（2026 / 2025。既定 2026）。どの版向けのアセットを
+#                      選ぶかと、VW_PLUGINS_DIR の既定を決める。プラグインは自分が
+#                      ビルドされた版を必ず渡す（src/Updater.cpp）
+#   VW_PLUGINS_DIR     Vectorworks Plug-Ins   (default: user folder for VW_TARGET_VERSION)
 #
 set -euo pipefail
 
 VW_REPO="${VW_REPO:-min-nano/vectorworks-plugin-import-ifc-homeskz}"
-VW_PLUGINS_DIR="${VW_PLUGINS_DIR:-$HOME/Library/Application Support/Vectorworks/2026/Plug-Ins}"
 VW_API="https://api.github.com/repos/${VW_REPO}"
+
+# **アセットの名前に版の印を持たない版。** リリースの `<name>.vwlibrary.zip` はこの版向けで、
+# 版の印を持たない名前しか知らない**この仕組みより前のアップデータ**（すべて 2026 用）が
+# 取りに来るのもこれ（plugin_zip_url）。
+VW_UNTAGGED_VERSION="2026"
+
+# 対象の Vectorworks の版。プラグイン（殻）が自分にコンパイルされた版（CMake の
+# VW_TARGET_VERSION）を環境変数で渡す。渡されない——手で実行した、またはこの仕組みより
+# 前の殻が新しいこのスクリプトを呼んだ——ときは、版の印を持たない版（従来どおりの動き）。
+# 4 桁の数字でなければ同じく既定へ倒す（アセット名に埋め込むので、任意の文字列は通さない）。
+case "${VW_TARGET_VERSION:-}" in
+	20[0-9][0-9]) ;;
+	*) VW_TARGET_VERSION="$VW_UNTAGGED_VERSION" ;;
+esac
+
+VW_PLUGINS_DIR="${VW_PLUGINS_DIR:-$HOME/Library/Application Support/Vectorworks/${VW_TARGET_VERSION}/Plug-Ins}"
 
 # 配布 zip のアセット名の末尾。アセット名全体を固定せず末尾で選べるようにして
 # あるのは、**将来アセット名（プラグイン名）が変わっても、インストール済みの古いこの
 # スクリプトが「見つかりません」で止まらない**ようにするため（plugin_zip_url）。
+# 版の印を持たない版（VW_UNTAGGED_VERSION）のアセットの末尾である。
 VW_ZIP_SUFFIX=".vwlibrary.zip"
+
+# versioned_zip_suffix: 版の印を持つアセットの末尾（`<name>.vwlibrary-vw2025.zip` の
+# `.vwlibrary-vw2025.zip`）。**末尾が VW_ZIP_SUFFIX にならない形にしてある**のが要点——
+# この仕組みより前のアップデータは「末尾が .vwlibrary.zip のもの」へ選び直すので、
+# `-vw2025.vwlibrary.zip` のような名前にすると、2026 用のアセットが見つからなかったときに
+# 2025 用を拾いうる。
+versioned_zip_suffix() {
+	printf '.vwlibrary-vw%s.zip' "$VW_TARGET_VERSION"
+}
 
 # 配置を委ねる先（ダウンロードした zip の直下にある）。冒頭のコメント参照。
 VW_INSTALLER="vw-install.sh"
@@ -165,7 +190,7 @@ VW_API_FILE=""   # 取れた JSON の一時ファイル（呼び出し元が rm 
 VW_API_ERROR=""  # 取れなかった理由（1 行。日本語）
 
 # curl_reason: curl の終了コードを 1 行の日本語にする。**「取得できませんでした」だけで
-# 終わらせない**——MCP の vw_update は無人で回るので、返す 1 行が唯一の手掛かりになる。
+# 終わらせない**——プラグインが利用者へ見せられるのは、返す 1 行だけである。
 curl_reason() { # curl exit code
 	case "$1" in
 		6)     printf 'GitHub の名前を解決できません（curl 6: DNS）。' ;;
@@ -275,6 +300,73 @@ release_branch() { # file, index-prefix -> branch name or ""
 	jval "$1" "${2}.body" | sed -n 's/^branch=//p' | head -n 1 | tr -d '\r'
 }
 
+# dev_builds: 開発版ビルド（タグが dev- で始まるプレリリース）を、**ブランチごとに最新の 1 つ
+# だけ**、自分の版向けの配布 zip のあるものに限って並べる（plugin_zip_url。2025 用を載せる前の
+# ビルドは 2025 の一覧に現れない）。
+#   出力: tag<TAB>commit<TAB>name<TAB>url<TAB>branch
+# タグはビルドごとに新しく付く（dev-<slug>-<PR 番号>-<短い sha>）ので、1 つのブランチに push の
+# 数だけプレリリースが並ぶ。GitHub の一覧は新しいものから返るので、ブランチごとに最初に現れた
+# ものが最新である。ブランチはリリース本文の branch= で見分け、無ければ表示名
+# （"Dev: <branch> (<sha>)"）から取り出す。
+dev_builds() { # file
+	local f="$1" i=0 tag name commit url branch key
+	# scripts/dev-tag.sh の形だけを開発版ビルドとする（以前の転がりタグ dev-<branch> は、
+	# 別の名前の開発版プラグイン min-nano_structureDev を配っていたので入れない）。
+	local pattern='^dev-(.*-)?[0-9]+-[0-9a-f]{7}$'
+	while [ "$i" -lt 100 ]; do
+		tag="$(jval "$f" "${i}.tag_name")"
+		[ -n "$tag" ] || break
+		[[ "$tag" =~ $pattern ]] || { i=$((i + 1)); continue; }
+		case "$tag" in
+			dev-*)
+				name="$(jval "$f" "${i}.name")"
+				commit="$(jval "$f" "${i}.target_commitish")"
+				url="$(plugin_zip_url "$f" "${i}.assets" "min-nano_structure" || true)"
+				branch="$(release_branch "$f" "$i")"
+				[ -n "$name" ] || name="$tag"
+				key="$branch"
+				[ -n "$key" ] || key="$(printf '%s' "$name" | sed -n 's/^Dev: \(.*\) ([0-9a-f]*)$/\1/p')"
+				[ -n "$key" ] || key="$tag"
+				if [ -n "$url" ] && [[ "$VW_DEV_SEEN" != *$'\n'"$key"$'\n'* ]]; then
+					VW_DEV_SEEN="${VW_DEV_SEEN}${key}"$'\n'
+					printf '%s\t%s\t%s\t%s\t%s\n' "$tag" "$commit" "$name" "$url" "$branch"
+				fi
+				;;
+		esac
+		i=$((i + 1))
+	done
+}
+
+# dev_build_list: リリースの一覧を**全ページ**読み、dev_builds の行を out-file へ書く。
+# 取れたら 0、最初のページが取れなかったら 1（理由は VW_API_ERROR）。
+# **1 ページ（100 件）で止めない。** main への push ごとに 0.0.0-<短い sha> のリリースが、PR への
+# push ごとにプレリリースが増えて消えないので、100 件では古いブランチのビルドが一覧から落ちる。
+# ブランチごとの「最初に現れたもの」（dev_builds）はページを跨いで判定する（VW_DEV_SEEN）。
+# 上限は VW_DEV_RELEASE_PAGES ページ（API の回数を限る）で、2 ページ目以降が取れなければそこまでで返す。
+VW_DEV_SEEN=""
+VW_DEV_RELEASE_PAGES=10
+dev_build_list() { # out-file
+	local out="$1" page=1 f
+	: >"$out"
+	VW_DEV_SEEN=$'\n'
+	while [ "$page" -le "$VW_DEV_RELEASE_PAGES" ]; do
+		if ! api_get "releases?per_page=100&page=${page}"; then
+			[ "$page" -eq 1 ] && return 1
+			return 0
+		fi
+		f="$VW_API_FILE"
+		dev_builds "$f" >>"$out"
+		# 100 件に満たないページが最後のページ。
+		if [ -z "$(jval "$f" "99.tag_name")" ]; then
+			rm -f "$f"
+			return 0
+		fi
+		rm -f "$f"
+		page=$((page + 1))
+	done
+	return 0
+}
+
 # find_asset_url: walk an assets array and return the browser_download_url of the
 # first entry that matches.
 #   file   the JSON file
@@ -309,16 +401,36 @@ asset_url() { # file, prefix, want
 	find_asset_url "$1" "$2" exact "$3"
 }
 
-# plugin_zip_url: the download URL of the plug-in's distribution zip.
+# plugin_zip_url: the download URL of the plug-in's distribution zip for the
+# Vectorworks version this script serves (VW_TARGET_VERSION).
 #
-# **名前が完全一致しなければ、末尾が "<VW_ZIP_SUFFIX>" のアセットで選び直す。** この
-# スクリプトはインストール済みの（＝古い）ものが走るので、アセット名を固定すると
-# 名前が変わった瞬間にアップデートの経路そのものが途切れる（利用者は手動でダウンロード
-# するしかなくなる）。1 つのリリースが持つ配布 zip はそのチャンネルの 1 つだけなので、末尾での照合で
-# 取り違えは起きない。
+# 1 つのリリースは、版の印を持たない `<name>.vwlibrary.zip`（VW_UNTAGGED_VERSION 向け）と、
+# 版の印を持つ `<name>.vwlibrary-vw<版>.zip`（それ以外の版向け）を並べて持つ。選ぶ順は:
+#
+#   1. 自分の版の印を持つアセット（名前の完全一致 → 末尾 versioned_zip_suffix）。
+#   2. **自分が VW_UNTAGGED_VERSION のときだけ**、版の印を持たないアセット（完全一致 →
+#      末尾 VW_ZIP_SUFFIX）。
+#
+# **ほかの版は 2 へ進まない。** 進むと、その版向けのアセットが無いリリース（この仕組みより
+# 前のもの・ビルドが失敗したもの）で 2026 用を拾い、別の版の Plug-Ins へ入れてしまう。
+# 見つからなければ空を返し、呼び出し側は「この版向けのビルドが無い」と扱う。
+#
+# 末尾での照合を残すのは、**名前が完全一致しなくても選び直す**ため。このスクリプトは
+# インストール済みの（＝古い）ものが走るので、アセット名を固定すると名前（プラグイン名）が
+# 変わった瞬間にアップデートの経路そのものが途切れる（利用者は手動でダウンロードするしか
+# なくなる）。1 つのリリースが持つ配布 zip は版ごとに 1 つだけで、版ごとの末尾が
+# 互いに他方の末尾にならない（versioned_zip_suffix の注記）ので、取り違えは起きない。
 plugin_zip_url() { # file, prefix, plugin-name
-	find_asset_url "$1" "$2" exact "$3${VW_ZIP_SUFFIX}" ||
-		find_asset_url "$1" "$2" suffix "${VW_ZIP_SUFFIX}"
+	local vsfx; vsfx="$(versioned_zip_suffix)"
+	find_asset_url "$1" "$2" exact "$3${vsfx}" ||
+		find_asset_url "$1" "$2" suffix "${vsfx}" ||
+		{
+			[ "$VW_TARGET_VERSION" = "$VW_UNTAGGED_VERSION" ] &&
+				{
+					find_asset_url "$1" "$2" exact "$3${VW_ZIP_SUFFIX}" ||
+						find_asset_url "$1" "$2" suffix "${VW_ZIP_SUFFIX}"
+				}
+		}
 }
 
 download() { # url, out-file
@@ -497,14 +609,14 @@ apply_choice() { # choice, zip, name
 # Channel flows.
 # ---------------------------------------------------------------------------
 update_stable() {
-	api_get "releases/tags/stable" \
-		|| die "$(api_error "安定版リリース (stable) を取得できませんでした。")"
+	api_get "releases/latest" \
+		|| die "$(api_error "最新のリリースを取得できませんでした。")"
 	local f="$VW_API_FILE"
 	local latest_full; latest_full="$(jval "$f" target_commitish)"
 	local url; url="$(plugin_zip_url "$f" "assets" "min-nano_structure" || true)"
 	rm -f "$f"
 	[ -n "$latest_full" ] || die "安定版リリースの情報を取得できませんでした。"
-	[ -n "$url" ] || die "安定版リリースに配布 zip (*.vwlibrary.zip) が見つかりません。"
+	[ -n "$url" ] || die "安定版リリースに Vectorworks ${VW_TARGET_VERSION} 向けの配布 zip が見つかりません。"
 
 	local latest="${latest_full:0:7}"
 	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structure)")"
@@ -528,27 +640,17 @@ update_stable() {
 }
 
 update_dev() {
-	api_get "releases?per_page=100" \
-		|| die "$(api_error "リリース一覧を取得できませんでした。")"
-	local f="$VW_API_FILE"
+	local f; f="$(mktemp)"
+	dev_build_list "$f" \
+		|| { rm -f "$f"; die "$(api_error "リリース一覧を取得できませんでした。")"; }
 
-	# Collect the per-branch dev prereleases.
+	# Collect the newest prerelease of each branch (dev_build_list).
 	local names=() tags=() commits=() urls=()
-	local i=0 tag name commit url
-	while [ "$i" -lt 100 ]; do
-		tag="$(jval "$f" "${i}.tag_name")"
-		[ -n "$tag" ] || break
-		case "$tag" in
-			dev-*)
-				name="$(jval "$f" "${i}.name")"
-				commit="$(jval "$f" "${i}.target_commitish")"
-				url="$(plugin_zip_url "$f" "${i}.assets" "min-nano_structureDev" || true)"
-				[ -n "$name" ] || name="$tag"
-				names+=("$name"); tags+=("$tag"); commits+=("$commit"); urls+=("$url")
-				;;
-		esac
-		i=$((i + 1))
-	done
+	local tag name commit url branch
+	while IFS=$'\t' read -r tag commit name url branch; do
+		[ -n "$tag" ] || continue
+		names+=("$name"); tags+=("$tag"); commits+=("$commit"); urls+=("$url")
+	done <"$f"
 	rm -f "$f"
 
 	[ "${#tags[@]}" -gt 0 ] || die "開発版ビルド (dev-*) がまだありません。対象ブランチを push してビルドを走らせてください。"
@@ -564,8 +666,8 @@ update_dev() {
 	[ "$idx" -ge 0 ] || die "選択したビルドを特定できませんでした。"
 
 	local url2="${urls[$idx]}" latest="${commits[$idx]:0:7}"
-	[ -n "$url2" ] || die "選択したビルドに配布 zip (*.vwlibrary.zip) が見つかりません。"
-	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structureDev)")"
+	[ -n "$url2" ] || die "選択したビルドに Vectorworks ${VW_TARGET_VERSION} 向けの配布 zip が見つかりません。"
+	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structure)")"
 
 	local same_note=""
 	[ "$installed" = "$latest" ] && same_note="（このビルドは既にインストール済みです）
@@ -579,8 +681,8 @@ ${same_note}インストール済み: ${installed}
 	[ "$choice" != "更新しない" ] || { echo "skipped."; return; }
 
 	local tmp; tmp="$(mktemp -d)"
-	download "$url2" "$tmp/min-nano_structureDev.vwlibrary.zip" || die "開発版アセットのダウンロードに失敗しました。"
-	apply_choice "$choice" "$tmp/min-nano_structureDev.vwlibrary.zip" "min-nano_structureDev"
+	download "$url2" "$tmp/min-nano_structure.vwlibrary.zip" || die "開発版アセットのダウンロードに失敗しました。"
+	apply_choice "$choice" "$tmp/min-nano_structure.vwlibrary.zip" "min-nano_structure"
 	rm -rf "$tmp"
 }
 
@@ -597,14 +699,20 @@ ${same_note}インストール済み: ${installed}
 #   latest=<commit>
 #   url=<zip download url>
 q_stable() {
-	api_get "releases/tags/stable" \
-		|| { echo "error=$(api_error "stable リリースを取得できませんでした。")"; return 0; }
+	api_get "releases/latest" \
+		|| { echo "error=$(api_error "最新のリリースを取得できませんでした。")"; return 0; }
 	local f="$VW_API_FILE"
 	local latest_full; latest_full="$(jval "$f" target_commitish)"
 	local url; url="$(plugin_zip_url "$f" "assets" "min-nano_structure" || true)"
 	rm -f "$f"
-	if [ -z "$latest_full" ] || [ -z "$url" ]; then
-		echo "error=stable リリースの情報が不完全です。"; return 0
+	if [ -z "$latest_full" ]; then
+		echo "error=最新のリリースの情報が不完全です。"; return 0
+	fi
+	# 自分の版向けのアセットが無い（2025 用を載せる前のリリースなど）。別の版のものは
+	# 選ばない（plugin_zip_url）ので、ここで止めて理由を伝える。
+	if [ -z "$url" ]; then
+		echo "error=最新のリリースに Vectorworks ${VW_TARGET_VERSION} 向けのビルドがありません。"
+		return 0
 	fi
 	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structure)")"
 	echo "installed=${installed}"
@@ -620,84 +728,19 @@ q_stable() {
 # branch は空のことがある（リリース本文に branch= が無い古いリリース）。プラグイン側の
 # パーサはこの列が無い出力も読める（src/UpdaterParse.h の ParseDevBuilds）。
 q_dev() {
-	api_get "releases?per_page=100" \
-		|| { echo "error=$(api_error "リリース一覧を取得できませんでした。")"; return 0; }
-	local f="$VW_API_FILE"
-	local bundle; bundle="$(installed_bundle min-nano_structureDev)"
+	local f; f="$(mktemp)"
+	dev_build_list "$f" \
+		|| { rm -f "$f"; echo "error=$(api_error "リリース一覧を取得できませんでした。")"; return 0; }
+	local bundle; bundle="$(installed_bundle min-nano_structure)"
 	echo "installed=$(installed_commit "$bundle")"
 	echo "installed-branch=$(installed_branch "$bundle")"
 
-	local i=0 tag name commit url branch
-	while [ "$i" -lt 100 ]; do
-		tag="$(jval "$f" "${i}.tag_name")"
-		[ -n "$tag" ] || break
-		case "$tag" in
-			dev-*)
-				name="$(jval "$f" "${i}.name")"
-				commit="$(jval "$f" "${i}.target_commitish")"
-				url="$(plugin_zip_url "$f" "${i}.assets" "min-nano_structureDev" || true)"
-				branch="$(release_branch "$f" "$i")"
-				[ -n "$name" ] || name="$tag"
-				# Only list builds that actually have a downloadable asset.
-				[ -n "$url" ] && printf 'build\t%s\t%s\t%s\t%s\n' "${commit:0:7}" "$name" \
-					"$url" "$branch"
-				;;
-		esac
-		i=$((i + 1))
-	done
+	local tag commit name url branch
+	while IFS=$'\t' read -r tag commit name url branch; do
+		[ -n "$tag" ] || continue
+		printf 'build\t%s\t%s\t%s\t%s\n' "${commit:0:7}" "$name" "$url" "$branch"
+	done <"$f"
 	rm -f "$f"
-}
-
-# url_encode: クエリの値として安全な形へ（英数字と `-._~` 以外を %XX に）。**バイト単位で
-# 処理する**ので LC_ALL=C で回す（日本語のブランチ名でも壊さない）。
-url_encode() { # text
-	local LC_ALL=C s="$1" out="" c i
-	for ((i = 0; i < ${#s}; i++)); do
-		c="${s:i:1}"
-		case "$c" in
-			[A-Za-z0-9._~-]) out="${out}${c}" ;;
-			*) out="${out}$(printf '%%%02X' "'$c")" ;;
-		esac
-	done
-	printf '%s' "$out"
-}
-
-# q-pr-state <branch>...: ブランチごとに、PR が開いているかを 1 行で答える。
-#   pr-state<TAB>open<TAB><branch>    開いている PR が 1 つでも在る
-#   pr-state<TAB>closed<TAB><branch>  PR は在るが、どれも閉じている（merge を含む）
-#   pr-state<TAB>none<TAB><branch>    PR が 1 つも無い
-#   pr-state<TAB>error<TAB><branch>   尋ねられなかった
-# **プラグインは closed のものだけを片付ける**（src/core/FeedbackScratch.h）。ここで
-# 迷ったら error へ倒す——消さない側である。ブランチ名を最後の列に置くのは、名前に
-# タブは入らない（git が許さない）が、ほかの何が入るかは分からないから。
-q_pr_state() {
-	local owner="${VW_REPO%%/*}" branch f i state any open
-	for branch in "$@"; do
-		[ -n "$branch" ] || continue
-		if ! api_get "pulls?state=all&per_page=100&head=$(url_encode "${owner}:${branch}")"; then
-			printf 'pr-state\terror\t%s\n' "$branch"
-			continue
-		fi
-		f="$VW_API_FILE"
-		any=0
-		open=0
-		i=0
-		while [ "$i" -lt 100 ]; do
-			state="$(jval "$f" "${i}.state")"
-			[ -n "$state" ] || break
-			any=1
-			if [ "$state" = "open" ]; then open=1; fi
-			i=$((i + 1))
-		done
-		rm -f "$f"
-		if [ "$open" -eq 1 ]; then
-			printf 'pr-state\topen\t%s\n' "$branch"
-		elif [ "$any" -eq 1 ]; then
-			printf 'pr-state\tclosed\t%s\n' "$branch"
-		else
-			printf 'pr-state\tnone\t%s\n' "$branch"
-		fi
-	done
 }
 
 # do-install <url> <name>: download and install "<name>.vwlibrary". Prints "ok"
@@ -784,8 +827,7 @@ main() {
 		q-stable)   q_stable ;;
 		q-dev)      q_dev ;;
 		do-install) do_install "${2:-}" "${3:-}" ;;
-		q-pr-state) shift; q_pr_state "$@" ;;
-		*)      die "不明なチャンネル: '$channel'（stable / dev / q-stable / q-dev / do-install / q-pr-state）。" ;;
+		*)      die "不明なチャンネル: '$channel'（stable / dev / q-stable / q-dev / do-install）。" ;;
 	esac
 }
 
@@ -793,7 +835,7 @@ main() {
 # sourced. The plug-in and the manual/terminal use both EXECUTE the script, so
 # they are unaffected: run directly, $0 equals BASH_SOURCE[0] and main runs. The
 # unit tests (tests/vw-update.test.sh) SOURCE the file instead, to call the pure
-# back-end functions (asset_url / q_stable / q_dev / q_pr_state / do_install and
+# back-end functions (asset_url / q_stable / q_dev / do_install and
 # their helpers) with curl/plutil stubbed out — there BASH_SOURCE[0] != $0, so
 # main does not run. This is the shell analogue of the IUpdaterHost seam that
 # makes UpdaterFlow.cpp testable.

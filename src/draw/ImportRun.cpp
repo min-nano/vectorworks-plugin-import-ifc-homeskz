@@ -127,7 +127,7 @@ namespace HomeskzIfcImport::draw
 			// 準備 → 解析 → 描画 → 結果の順に区切り、読む側は節の見出しで目的の箇所へ飛ぶ。
 			core::trace::note("=== 準備 ===");
 			// **準備は設定より先に書く。** 図面をどう用意したかは、数字を読むより前に
-			// 知りたい 1 行である（実機テストの周だけが渡す。draw/ImportRun.h）。
+			// 知りたい 1 行である（本番のコマンドは渡さない。draw/ImportRun.h）。
 			if (!prologue.empty())
 				core::trace::note(prologue);
 			// **その次に設定を書く。** 「シンボルが 1 つも置かれない」の切り分けは
@@ -140,7 +140,7 @@ namespace HomeskzIfcImport::draw
 			if (!settingsNote.empty())
 				core::trace::note("設定ダイアログ: " + settingsNote);
 			core::trace::note(parse::formatImportOptions(options));
-			// 所要時間は**トレースとは別に**計測する（ログの結果行と実機テストの報告に出す。
+			// 所要時間は**トレースとは別に**計測する（ログの結果行に出す。
 			// 完了ダイアログには出さない——M19）。
 			const auto started = std::chrono::steady_clock::now();
 			LogUndoState("start");

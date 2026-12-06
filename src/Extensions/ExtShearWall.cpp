@@ -149,23 +149,13 @@ namespace HomeskzIfcImport
 
 	// --------------------------------------------------------------------------
 	// NOLINTBEGIN(misc-const-correctness)
-#ifdef VW_DEV_BUILD
-	// UUID: 8dc146c6-dcac-4c5e-957d-036756b40f88  (dev build)
-	IMPLEMENT_VWParametricExtension(
-		/*Extension class*/ CExtShearWall,
-		/*Event sink*/ CShearWall_EventSink,
-		/*Universal name*/ kShearWallUniversalName,
-		/*Version*/ 1,
-		/*UUID*/ 0x8dc146c6, 0xdcac, 0x4c5e, 0x95, 0x7d, 0x03, 0x67, 0x56, 0xb4, 0x0f, 0x88);
-#else
-	// UUID: a75b320e-72bb-4428-98b3-92ec09febc8c  (stable build)
+	// UUID: a75b320e-72bb-4428-98b3-92ec09febc8c
 	IMPLEMENT_VWParametricExtension(
 		/*Extension class*/ CExtShearWall,
 		/*Event sink*/ CShearWall_EventSink,
 		/*Universal name*/ kShearWallUniversalName,
 		/*Version*/ 1,
 		/*UUID*/ 0xa75b320e, 0x72bb, 0x4428, 0x98, 0xb3, 0x92, 0xec, 0x09, 0xfe, 0xbc, 0x8c);
-#endif
 	// NOLINTEND(misc-const-correctness)
 
 	// ---------------------------------------------------------------------------
@@ -194,7 +184,7 @@ namespace HomeskzIfcImport
 									static_cast<unsigned char>(kCustomObjectPrefNever));
 
 		// 印刷・書き出しの直前にリセットする。図面として外へ出る瞬間に必ず実物（柱の位置）と
-		// 一致させるための最後の手段（柱記号 PIO と同じ。docs/DEV-NOTES.md M12「追随の契機」）。
+		// 一致させるための最後の手段（柱記号 PIO と同じ。docs/DEV-NOTES.md M12）。
 		gSDK->SetObjectProperty(objectID, kObjXPropResetBeforeExport, true);
 
 		// **レイヤの縮尺が変わったら再描画する。** いまの記号は図面 mm（縮尺に依らない）

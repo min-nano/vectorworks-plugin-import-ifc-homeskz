@@ -19,7 +19,7 @@
 //	  ハンドルを返す公開 API が無く、Recalculate() も引数を取らないため、VWFC が
 //	  Execute で設定するこのメンバが唯一の入口）。
 //	実際の表示（線の太さ・シンボルの向き・リセットの契機）はローカルの VectorWorks で
-//	目視確認する（docs/DEV-NOTES.md M12「ローカル確認」）。
+//	目視確認する（docs/DEV-NOTES.md M12）。
 //
 //	【生成時にダイアログを出さない】PIO の既定は「作るたびに設定ダイアログを出す」
 //	（`DefineCustomObject` の `prefWhen` 既定＝`kCustomObjectPrefAlways`）。記号は
@@ -104,23 +104,13 @@ namespace HomeskzIfcImport
 
 	// --------------------------------------------------------------------------
 	// NOLINTBEGIN(misc-const-correctness)
-#ifdef VW_DEV_BUILD
-	// UUID: 5c1f0a76-2d4e-4b93-9a11-7e6c8d240f31  (dev build)
-	IMPLEMENT_VWParametricExtension(
-		/*Extension class*/ CExtColumnMark,
-		/*Event sink*/ CColumnMark_EventSink,
-		/*Universal name*/ kColumnMarkUniversalName,
-		/*Version*/ 1,
-		/*UUID*/ 0x5c1f0a76, 0x2d4e, 0x4b93, 0x9a, 0x11, 0x7e, 0x6c, 0x8d, 0x24, 0x0f, 0x31);
-#else
-	// UUID: 8b3d29e4-61af-4c07-85d2-3f9b1c6a7e58  (stable build)
+	// UUID: 8b3d29e4-61af-4c07-85d2-3f9b1c6a7e58
 	IMPLEMENT_VWParametricExtension(
 		/*Extension class*/ CExtColumnMark,
 		/*Event sink*/ CColumnMark_EventSink,
 		/*Universal name*/ kColumnMarkUniversalName,
 		/*Version*/ 1,
 		/*UUID*/ 0x8b3d29e4, 0x61af, 0x4c07, 0x85, 0xd2, 0x3f, 0x9b, 0x1c, 0x6a, 0x7e, 0x58);
-#endif
 	// NOLINTEND(misc-const-correctness)
 
 	// ---------------------------------------------------------------------------
@@ -152,7 +142,7 @@ namespace HomeskzIfcImport
 
 		// 印刷・書き出しの直前にリセットする。**図面として外へ出る瞬間に必ず実物と
 		// 一致させる**ための最後の手段で、柱を編集してから記号をリセットし忘れても、
-		// 印刷／書き出したものは正しい（docs/DEV-NOTES.md M12「追随の契機」）。
+		// 印刷／書き出したものは正しい（docs/DEV-NOTES.md M12）。
 		gSDK->SetObjectProperty(objectID, kObjXPropResetBeforeExport, true);
 		return result;
 	}

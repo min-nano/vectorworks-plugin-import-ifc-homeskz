@@ -1,0 +1,867 @@
+"""Claude Agent SDK で公式の code-review プラグインを実行し、PR をレビューする。
+
+review.yml の review ジョブが使用する（docs/development/ci/pr-review.md）。
+
+claude-code-action を使用しないのは、その実体が Claude Code であり、Max / Team プランに付属する API
+クレジットの対象外であるためである（Claude Agent SDK は対象）。アクションが提供していたものの内、
+プラグインが必要とするもののみをここで実装する。
+
+- プラグインのコマンドの本文（commands/code-review.md）を渡す。追記するのは、手順の 1（レビューする
+  か否かの判断）で停止してよい場合を「閉じている・下書き」に限定すること、コメントを専用のツールで
+  付与すること（と、再レビューで変更する点）のみである。他の手順と、指摘を絞り込む基準はプラグインの
+  通りとする
+- インラインコメントのツール（mcp__github_inline_comment__create_inline_comment。アクションの同名の
+  ツールと同じ引数を受け付ける）と、まとめのコメントのツール（create_summary_comment）
+- GitHub の OIDC トークンの取得。ファイル（ANTHROPIC_IDENTITY_TOKEN_FILE）に書き込んで CLI に渡し、
+  定期的に取得し直して書き換える
+
+**このスクリプトと Claude は PR に何も書き込まない。** ツールはコメントを RESULTS_FILE に集めるのみで、
+投稿と判定は書き込みの権限を持つ別のジョブ（review.yml の verdict ジョブ。scripts/review/verdict.sh）が、
+このジョブの終了後に行う。Claude は PR のコメント（第三者が書き込めるもの）を読み取るため、その内容に
+誘導されても PR へ書き込めず、環境にあるのはこのジョブの読み取りの権限のみを持つ GITHUB_TOKEN（ジョブの
+終了とともに失効する）のみとするためである。集めた本文からは、このプロセスが扱ったトークンを除去する。
+
+Anthropic のアクセストークンの寿命は「GitHub の OIDC トークンの残りの寿命の 2 倍」まで（OIDC トークンは
+約 5 分であるため、約 10 分）であり、CLI は失効の前に OIDC トークンで交換し直す。環境変数
+（ANTHROPIC_IDENTITY_TOKEN）で渡すと途中で差し替えられず、交換し直しが拒否されて、約 10 分を超える
+レビューが失敗する。そのため、OIDC トークンの寿命より短い間隔でファイルを書き換える。ファイルは
+ワークスペースの外の、このプロセスのみが読み書きできる一時ディレクトリに配置し、Claude の Read を拒否する。
+
+環境変数: GITHUB_REPOSITORY・GH_TOKEN・PR_NUMBER・PR_URL・PLUGIN_DIR・HEAD_SHA・RESULTS_FILE・
+ACTIONS_ID_TOKEN_REQUEST_URL / _TOKEN（Actions が渡す）。再レビューでは PREVIOUS_SHA・REVIEW_BASE。
+
+RESULTS_FILE には次の JSON を書き込む（途中で失敗した場合も、それまでに集めたものを書き込む）。
+
+  {"ok": <最後まで終了したか>, "inline": [<インラインコメントの API の引数>, ...],
+   "summaries": [{"body": <まとめのコメントの本文>, "issues_found": <指摘があるか>}, ...]}
+
+手順の 1 を限定するのは、プラグインが「レビューが不要（自明な変更）」「Claude が既にコメントした PR」と
+判断すると、何も書き込まずに終了するためである。その場合は判定（Approve / Request changes）の材料が
+無く、レビュー準備完了の PR が判定の無いまま残る。レビューするか否かはワークフローが決定している
+（判定がまだ無い head に対してのみ実行する）ため、ここで重ねて判断しない。
+
+再レビュー（前回の判定から head が変化した場合）では、PREVIOUS_SHA（前回の判定を出した時点の head）と
+HEAD_SHA を受け取り、再レビューで変更する点（前回からの変更のみを確認する・前回の指摘が残っていないか
+確認する）も追記する。REVIEW_BASE は差分の起点であり、前回の head が現在の head の祖先でない（force
+push した）場合は空となり、PR 全体を確認する。
+"""
+
+import asyncio
+import http.client
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    ResultMessage,
+    TextBlock,
+    ToolUseBlock,
+    create_sdk_mcp_server,
+    query,
+    tool,
+)
+
+# 版を固定せず、Opus の最新の版を使用する（別名）。
+MODEL = "opus"
+OIDC_AUDIENCE = "https://api.anthropic.com"
+BOT = "github-actions[bot]"
+# verdict.sh が判定まで終了した判定のレビューに付ける標識（status.sh の MARKER）。
+MARKER = "<!-- claude-review-verdict -->"
+# verdict.sh が、インラインコメントにできなかった指摘と指摘ありのまとめに付ける標識。
+FINDING_TAG = "<!-- claude-review-finding -->"
+# verdict.sh が、インラインコメントにできなかった指摘（1 つの指摘）に FINDING_TAG と併せて付ける標識。
+FALLBACK_TAG = "<!-- claude-review-fallback -->"
+# 「未修正」として再掲したコメントに含める標識（rereview_prompt の指示）。
+REPOST_TAG = "<!-- claude-review-repost -->"
+# 本文のコメントの URL（再掲が示す元の指摘）。GitHub のコメントの URL の形式（末尾が #discussion_r<数字>・
+# #issuecomment-<数字>）に限る（前後の Markdown の強調・句読点を URL に含めないため）。
+URL = re.compile(
+    r"https://github\.com/[^\s#<>()\[\]`'\"*]+#(?:discussion_r|issuecomment-)[0-9]+(?![0-9])"
+)
+# OIDC トークンの寿命（約 5 分）より短くする。
+TOKEN_REFRESH_SECONDS = 240
+# 取得し直しに失敗した場合の再試行の間隔。前回のトークンは約 1 分で失効するため、短くする。
+TOKEN_RETRY_SECONDS = 15
+
+
+def required(name: str) -> str:
+    value = os.environ.get(name, "")
+    if not value:
+        sys.exit(f"environment variable {name} is not set")
+    return value
+
+
+REPO = required("GITHUB_REPOSITORY")
+GITHUB_TOKEN = required("GH_TOKEN")
+PR_NUMBER = int(required("PR_NUMBER"))
+PR_URL = required("PR_URL")
+PLUGIN_DIR = Path(required("PLUGIN_DIR"))
+RESULTS_FILE = Path(required("RESULTS_FILE"))
+# レビューする commit。インラインコメントの既定の付与先にもする（付与する時点の head とすると、
+# レビューの間に push された commit に付与されるため）。
+HEAD_SHA = required("HEAD_SHA")
+PREVIOUS_SHA = os.environ.get("PREVIOUS_SHA", "")
+REREVIEW = PREVIOUS_SHA != ""
+REVIEW_BASE = os.environ.get("REVIEW_BASE", "")
+# 取得し直すための値。起動時に読み取り、CLI に渡す前にこのプロセスの環境から除去する（main）。
+OIDC_REQUEST_URL = required("ACTIONS_ID_TOKEN_REQUEST_URL")
+OIDC_REQUEST_TOKEN = required("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+
+# 集めたコメント（RESULTS_FILE に書き込む）。
+inline_comments: list[dict[str, Any]] = []
+summary_comments: list[dict[str, Any]] = []
+# 集めた本文から除去するトークン（取得した OIDC トークンも加える）。
+secrets: set[str] = {GITHUB_TOKEN, OIDC_REQUEST_TOKEN}
+
+# --- HTTP ----------------------------------------------------------------------------------------
+
+
+def request(url: str, token: str, body: Any = None) -> Any:
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(url, data=data)
+    req.add_header("Authorization", f"Bearer {token}")
+    req.add_header("Accept", "application/vnd.github+json")
+    req.add_header("X-GitHub-Api-Version", "2022-11-28")
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as res:
+            return json.load(res)
+    except urllib.error.HTTPError as error:
+        # 本文に GitHub の API の message があれば、それを含める（原因を読み取れるように）。
+        try:
+            payload = json.load(error)
+        except ValueError:
+            payload = None
+        message = payload.get("message", "") if isinstance(payload, dict) else ""
+        raise RuntimeError(f"{url}: HTTP {error.code} {message}") from error
+
+
+def github(path: str) -> Any:
+    return request(f"https://api.github.com/repos/{REPO}{path}", GITHUB_TOKEN)
+
+
+def graphql(query_text: str, variables: dict[str, Any]) -> Any:
+    result = request(
+        "https://api.github.com/graphql",
+        GITHUB_TOKEN,
+        {"query": query_text, "variables": variables},
+    )
+    if result.get("errors"):
+        raise RuntimeError(f"GraphQL: {result['errors']}")
+    return result["data"]
+
+
+# --- GitHub の OIDC トークン -----------------------------------------------------------------------
+
+
+def write_identity_token(path: Path) -> None:
+    """OIDC トークンを取得して path に書き込む。
+
+    書き込みの途中の内容を CLI が読み取らないよう、同じディレクトリの別のファイルに書き込んでから置き換える。
+    """
+    audience = urllib.parse.quote(OIDC_AUDIENCE, safe="")
+    token = request(f"{OIDC_REQUEST_URL}&audience={audience}", OIDC_REQUEST_TOKEN)["value"]
+    secrets.add(token)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(token, encoding="utf-8")
+    os.replace(temporary, path)
+
+
+async def refresh_identity_token(path: Path) -> None:
+    delay = TOKEN_REFRESH_SECONDS
+    while True:
+        await asyncio.sleep(delay)
+        try:
+            await asyncio.to_thread(write_identity_token, path)
+            delay = TOKEN_REFRESH_SECONDS
+        # 失敗しても停止せず、短い間隔で再試行する（前回のトークンは約 1 分で失効するため）。応答の
+        # 形式が想定と異なる場合（JSON でない本文〈ValueError〉・value の無い本文〈KeyError・TypeError・
+        # AttributeError〉など）も同様とする。
+        # 途中で途切れた応答（http.client.HTTPException）も同様とする。
+        except (
+            RuntimeError,
+            OSError,
+            http.client.HTTPException,
+            KeyError,
+            ValueError,
+            TypeError,
+            AttributeError,
+        ) as error:
+            print(f"failed to refresh the OIDC token: {error}", flush=True)
+            delay = TOKEN_RETRY_SECONDS
+
+
+# --- コメントのツール ----------------------------------------------------------------------------
+
+INLINE_COMMENT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "path": {
+            "type": "string",
+            "description": "The file path to comment on (e.g., 'src/index.js')",
+        },
+        "body": {
+            "type": "string",
+            "description": (
+                "The comment text (supports markdown and GitHub code suggestion blocks). "
+                "For code suggestions, use: ```suggestion\\nreplacement code\\n```. "
+                "The suggestion block will REPLACE the ENTIRE line range "
+                "(single line or startLine to line)."
+            ),
+        },
+        "line": {
+            "type": "integer",
+            "minimum": 1,
+            "description": (
+                "Line number for single-line comments, or the end line of a multi-line comment"
+            ),
+        },
+        "startLine": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Start line for multi-line comments (use with line for the end line)",
+        },
+        "side": {
+            "type": "string",
+            "enum": ["LEFT", "RIGHT"],
+            "description": (
+                "Side of the diff: RIGHT (new code at the reviewed head, default) or LEFT (old code; "
+                "line numbers are then those of the base version of the file)"
+            ),
+        },
+        "commit_id": {
+            "type": "string",
+            "description": "Ignored: comments are always attached to the reviewed head",
+        },
+        "confirmed": {
+            "type": "boolean",
+            "description": (
+                "Set false to skip posting. Final review comments are posted when true or omitted."
+            ),
+        },
+    },
+    "required": ["path", "body"],
+}
+
+
+def relative_path(path: Any) -> bool:
+    """リポジトリの中の相対パスか（/ で始まらず、.. の要素と制御文字を含まない）。
+
+    ファイルの名前に用いる文字（日本語・括弧など）は制限しない。
+    """
+    return (
+        isinstance(path, str)
+        and path != ""
+        and not path.startswith("/")
+        and ".." not in path.split("/")
+        and all(ch.isprintable() for ch in path)
+    )
+
+
+def text_result(text: str, is_error: bool = False) -> dict[str, Any]:
+    result: dict[str, Any] = {"content": [{"type": "text", "text": text}]}
+    if is_error:
+        result["is_error"] = True
+    return result
+
+
+@tool(
+    "create_inline_comment",
+    "Create an inline comment on a specific line or lines in a PR file",
+    INLINE_COMMENT_SCHEMA,
+)
+async def create_inline_comment(args: dict[str, Any]) -> dict[str, Any]:
+    if args.get("confirmed") is False:
+        return text_result("Not posted (confirmed=false).")
+    line = args.get("line")
+    # bool は int の派生であるため、明示的に除く。
+    if isinstance(line, bool) or not isinstance(line, int) or line < 1:
+        return text_result(
+            "Error creating inline comment: 'line' is required (the end line for multi-line comments)",
+            is_error=True,
+        )
+    if not isinstance(args.get("body"), str):
+        return text_result("Error creating inline comment: 'body' must be a string", is_error=True)
+    side = args.get("side", "RIGHT")
+    if side not in ("LEFT", "RIGHT"):
+        return text_result(
+            "Error creating inline comment: 'side' must be LEFT or RIGHT", is_error=True
+        )
+    if not relative_path(args.get("path")):
+        return text_result("Error creating inline comment: invalid 'path'", is_error=True)
+    params: dict[str, Any] = {
+        "body": args["body"],
+        "path": args["path"],
+        "side": side,
+        # 行番号は Claude が読み取る head のものであるため、常にレビューする head に付与する（commit_id の
+        # 指定は、アクションの同名のツールとの互換のために受け付けるが用いない）。
+        "commit_id": HEAD_SHA,
+        "line": int(line),
+    }
+    start = args.get("startLine")
+    if start is not None and start != line:
+        # 開始の行は終了の行より前とする（GitHub の API が拒否するため）。黙って 1 行のコメントに変えると、
+        # 範囲を置き換える suggestion が最後の行のみを置き換えるため、誤りとして返す。
+        if isinstance(start, bool) or not isinstance(start, int) or not 1 <= start < line:
+            return text_result(
+                "Error creating inline comment: 'startLine' must be less than 'line'", is_error=True
+            )
+        params.update(start_line=int(start), start_side=side)
+    inline_comments.append(params)
+    write_results(False)
+    span = f"{params['start_line']}-" if "start_line" in params else ""
+    # ログは公開されるため、トークンを除去してから出力する。
+    print(
+        f"collected an inline comment: {redact(params['path'])}:{span}{params['line']}", flush=True
+    )
+    return text_result(json.dumps({"success": True}))
+
+
+@tool(
+    "create_summary_comment",
+    "Post the summary comment of the review on the pull request (instead of `gh pr comment`)",
+    {
+        "type": "object",
+        "properties": {
+            "body": {"type": "string", "description": "The comment text (markdown)"},
+            "issues_found": {
+                "type": "boolean",
+                "description": (
+                    "true if the review found any issue (including ones posted as inline comments), "
+                    "false only if it found no issues at all"
+                ),
+            },
+        },
+        "required": ["body", "issues_found"],
+    },
+)
+async def create_summary_comment(args: dict[str, Any]) -> dict[str, Any]:
+    # 指摘の有無は本文の文言ではなく issues_found で受け取る（「No issues found in X, but ...」のような
+    # 本文を指摘なしと誤認しないため）。
+    if not isinstance(args.get("body"), str) or not isinstance(args.get("issues_found"), bool):
+        return text_result(
+            "Error: 'body' must be a string and 'issues_found' must be a boolean", is_error=True
+        )
+    summary_comments.append({"body": args["body"], "issues_found": args["issues_found"]})
+    write_results(False)
+    print("collected a summary comment", flush=True)
+    return text_result(json.dumps({"success": True}))
+
+
+# git の revision（範囲の a..b・a:path を含む）として受け付けるもの。- で始まるもの（指定）は受け付け
+# ない（--no-index や --output で任意のファイルを読み書きさせないため）。path は -- の後に渡すため指定と
+# 解釈されないが、リポジトリの外を指さないよう relative_path で検証する。
+GIT_REVISION = re.compile(r"\A[A-Za-z0-9_][A-Za-z0-9_.~^/@{}:-]*\Z")
+GIT_OUTPUT_LIMIT = 200_000
+GIT_TIMEOUT_SECONDS = 60
+
+
+@tool(
+    "git",
+    "Run a read-only git command (diff, log, show or blame) on revisions of this repository",
+    {
+        "type": "object",
+        "properties": {
+            "command": {"type": "string", "enum": ["diff", "log", "show", "blame"]},
+            "revisions": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": 'Revisions or ranges, e.g. ["abc123", "def456"] or ["abc123..def456"]',
+            },
+            "paths": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Optional paths relative to the repository root",
+            },
+        },
+        "required": ["command", "revisions"],
+    },
+)
+async def git(args: dict[str, Any]) -> dict[str, Any]:
+    revisions = args.get("revisions") or []
+    paths = args.get("paths") or []
+    if not isinstance(revisions, list) or not isinstance(paths, list):
+        return text_result("Error: revisions and paths must be arrays", is_error=True)
+    if args.get("command") not in ("diff", "log", "show", "blame"):
+        return text_result("Error: command must be diff, log, show or blame", is_error=True)
+    if not all(isinstance(r, str) and GIT_REVISION.match(r) for r in revisions):
+        return text_result("Error: invalid revision", is_error=True)
+    if not all(relative_path(p) for p in paths):
+        return text_result("Error: invalid path", is_error=True)
+    command = ["git", "--no-pager", args["command"], *revisions, "--", *paths]
+    if args["command"] in ("diff", "show"):
+        command.insert(3, "--no-ext-diff")
+    elif args["command"] == "log":
+        command.insert(3, "--stat")
+    process = await asyncio.create_subprocess_exec(
+        *command,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    # 長時間の実行（全ての履歴の log など）でレビューの時間を使い切らないよう、上限を設ける。
+    try:
+        output, _ = await asyncio.wait_for(process.communicate(), timeout=GIT_TIMEOUT_SECONDS)
+    # asyncio.wait_for が組み込みの TimeoutError を送出するのは Python 3.11 以降（3.11 以上を前提とする。
+    # docs/development/ci/pr-review.md）。
+    except TimeoutError:
+        process.kill()
+        await process.wait()
+        return text_result(
+            "Error: the git command timed out; narrow the revisions or paths", is_error=True
+        )
+    text = output.decode("utf-8", "replace")
+    if len(text) > GIT_OUTPUT_LIMIT:
+        text = text[:GIT_OUTPUT_LIMIT] + "\n[output truncated]"
+    return text_result(text, is_error=process.returncode != 0)
+
+
+# ワークフローが付ける標識（投稿済みの判断の claude-review-item・前回の指摘の FINDING_TAG・FALLBACK_TAG・
+# 判定の標識）。Claude の本文に含まれると、別のコメントを投稿済みと誤認させる・前回の指摘の扱いを変える
+# ため、Claude の本文から除去する（Claude が付けるのは REPOST_TAG のみ）。
+CONTROL_TAGS = re.compile(r"<!--\s*claude-review-(?:item:[^>]*|finding|fallback|verdict)\s*-->")
+
+
+def strip_tags(text: str) -> str:
+    # 入れ子にした標識は、内側を除去すると外側が標識として残るため、変化しなくなるまで繰り返す。
+    while True:
+        stripped = CONTROL_TAGS.sub("", text)
+        if stripped == text:
+            return text
+        text = stripped
+
+
+def redact(text: str) -> str:
+    # 標識を先に除去する（トークンの間に標識を挟むと、トークンの除去を逃れ、標識の除去で元に戻るため）。
+    text = strip_tags(text)
+    # トークンの更新のスレッドが secrets に追加しうるため、複製を走査する。
+    for secret in secrets.copy():
+        if secret:
+            text = text.replace(secret, "[redacted]")
+    return text
+
+
+def write_results(ok: bool) -> None:
+    """集めたコメントを RESULTS_FILE に書き込む。
+
+    コメントを集めるたびに ok を false として書き込み、最後に結果を書き込む（時間切れなどで finally に
+    至らずに停止した場合も、集めた分を引き渡すため）。書き込みの途中の内容を残さないよう、別のファイルに
+    書き込んでから置き換える。
+    """
+    results = {
+        "ok": ok,
+        "inline": [
+            {k: redact(v) if isinstance(v, str) else v for k, v in c.items()}
+            for c in inline_comments
+        ],
+        "summaries": [{**s, "body": redact(s["body"])} for s in summary_comments],
+    }
+    temporary = RESULTS_FILE.with_name(RESULTS_FILE.name + ".tmp")
+    temporary.write_text(json.dumps(results, ensure_ascii=False), encoding="utf-8")
+    os.replace(temporary, RESULTS_FILE)
+
+
+# --- レビューの指示 ------------------------------------------------------------------------------
+
+
+def procedure() -> str:
+    """プラグインのコマンドの本文。先頭の front matter（allowed-tools など）は除去する。"""
+    command = (PLUGIN_DIR / "commands" / "code-review.md").read_text(encoding="utf-8")
+    return re.sub(r"\A---\n.*?\n---\n", "", command, flags=re.DOTALL).strip()
+
+
+# 手順の 1 で停止してよい場合。最初のレビューと再レビューで共通。
+STEP_1 = (
+    "In step 1, stop only if the pull request is closed or a draft. Do not stop because the change "
+    "looks trivial or obviously correct (documentation-only changes included), or because Claude "
+    "has already commented on this pull request: this workflow only runs when a verdict is due, "
+    "and it turns the review you post into the verdict (Approve or Request changes), so it must "
+    "always get one."
+)
+
+# 指摘が無かった場合のまとめのコメント（ワークフローは issues_found が false であることを確認して
+# Approve する）と、コメントの言語（日本語。利用者が読むため）。
+SUMMARY = (
+    "Use `--comment` behaviour: if no issues are found, post the summary comment in exactly the "
+    'format the procedure gives (containing "## Code review" and "No issues found"), with '
+    "issues_found set to false. If you post a summary when issues were found, set issues_found to "
+    "true. Post it with the mcp__github_inline_comment__create_summary_comment tool instead of "
+    "`gh pr comment`, which is not available. Post inline comments with "
+    "mcp__github_inline_comment__create_inline_comment. Write the text of every comment you post "
+    "(inline comments and the summary) in Japanese, in the formal style of the repository's "
+    "documents; keep code, identifiers, file paths, URLs, the `## Code review` heading and the "
+    'phrase "No issues found" as they are.'
+)
+
+
+GIT_NOTE = (
+    "Use the mcp__github_inline_comment__git tool for `git diff`, `git log`, `git show` and "
+    "`git blame` (the git command itself is not available). The working directory is the current "
+    "head of the pull request, with full history."
+)
+
+
+def review_prompt() -> str:
+    return f"""Review pull request {PR_URL} (head {HEAD_SHA}) by following the code review procedure
+below, with the `--comment` argument provided. Apply these changes, and pass them on to every
+subagent that they affect (the first one to the step 1 agent):
+
+1. {STEP_1}
+2. {SUMMARY}
+
+{GIT_NOTE}
+
+--- Code review procedure ---
+
+{procedure()}"""
+
+
+def list_all(path: str) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    page = 1
+    while True:
+        batch = github(f"{path}?per_page=100&page={page}")
+        items.extend(batch)
+        if len(batch) < 100:
+            break
+        page += 1
+    return items
+
+
+def by_bot(comment: dict[str, Any]) -> bool:
+    # 削除されたアカウントのコメントは user が null となるため、空の辞書として扱う。
+    return (comment.get("user") or {}).get("login") == BOT
+
+
+THREADS_QUERY = """
+query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      page: reviewThreads(first: 100, after: $cursor) {
+        nodes { isResolved comments(first: 1) { nodes { url isMinimized } } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}
+"""
+
+COMMENTS_QUERY = """
+query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      page: comments(first: 100, after: $cursor) {
+        nodes { url isMinimized }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}
+"""
+
+
+def graphql_nodes(query_text: str) -> list[dict[str, Any]]:
+    """PR の一覧（reviewThreads・comments）の全てのページの要素。"""
+    owner, name = REPO.split("/")
+    nodes: list[dict[str, Any]] = []
+    cursor = None
+    while True:
+        page = graphql(
+            query_text,
+            {"owner": owner, "name": name, "number": PR_NUMBER, "cursor": cursor},
+        )["repository"]["pullRequest"]["page"]
+        nodes.extend(page["nodes"])
+        if not page["pageInfo"]["hasNextPage"]:
+            return nodes
+        cursor = page["pageInfo"]["endCursor"]
+
+
+def dismissed_urls() -> set[str]:
+    """利用者が退けた指摘の URL（解決済みのスレッドの起点と、非表示にしたコメント）。"""
+    urls: set[str] = set()
+    for thread in graphql_nodes(THREADS_QUERY):
+        first = thread["comments"]["nodes"][:1]
+        if first and (thread["isResolved"] or first[0]["isMinimized"]):
+            urls.add(first[0]["url"])
+    urls.update(c["url"] for c in graphql_nodes(COMMENTS_QUERY) if c["isMinimized"])
+    return urls
+
+
+def previous_findings() -> list[dict[str, Any]]:
+    """前回までに付与した指摘。
+
+    インラインコメントの内、スレッドの起点のもの（返信は除く）と、verdict.sh が FINDING_TAG を付けて
+    PR へのコメントとして投稿したもの（インラインコメントを付与できなかった指摘と、インラインコメントの
+    無い実行の指摘ありのまとめ）である。「未修正」として再掲したもの（REPOST_TAG を含む）は、同じ指摘を
+    重複して列挙しないよう、元の指摘とまとめて 1 つの指摘とし、最も新しいコメントのみを列挙する。利用者が
+    退けたもの（最も新しいコメントのスレッドを解決済みにしたもの・非表示にしたもの）も除く（意図した
+    挙動である指摘を、再レビューのたびに再掲しないため）。
+    """
+    dismissed = dismissed_urls()
+    inline = [
+        c
+        for c in list_all(f"/pulls/{PR_NUMBER}/comments")
+        if by_bot(c) and c.get("in_reply_to_id") is None
+    ]
+    issue = [
+        c
+        for c in list_all(f"/issues/{PR_NUMBER}/comments")
+        if by_bot(c) and FINDING_TAG in (c.get("body") or "")
+    ]
+    findings = inline + issue
+    by_url = {c["html_url"]: c for c in findings}
+    # 元の指摘と、それを（連鎖して）示す再掲を 1 つの指摘としてまとめる（union-find）。部分一致では
+    # #discussion_r12 が #discussion_r123 に一致するため、本文から URL を取り出して比較する。
+    parent = {url: url for url in by_url}
+
+    def root(url: str) -> str:
+        while parent[url] != url:
+            parent[url] = parent[parent[url]]
+            url = parent[url]
+        return url
+
+    # 結び付けるのは、1 つの指摘のコメント（インラインコメントと、インラインコメントにできなかった指摘。
+    # FALLBACK_TAG）のみとする。まとめは複数の指摘を含みうるため、それを示す再掲同士を 1 つの指摘として
+    # まとめない（別々の指摘を失わないため。まとめは独立した前回の指摘として列挙を続ける）。
+    inline_urls = {c["html_url"] for c in inline} | {
+        c["html_url"] for c in issue if FALLBACK_TAG in (c.get("body") or "")
+    }
+    # 再掲の側も 1 つの指摘のコメントに限り、示す元の指摘は最初の 1 つのみとする（複数の URL を含む
+    # コメントで、別々の指摘をまとめないため）。
+    for c in findings:
+        if REPOST_TAG in (c.get("body") or "") and c["html_url"] in inline_urls:
+            linked = [url for url in URL.findall(c["body"]) if url in inline_urls]
+            if linked and linked[0] != c["html_url"]:
+                parent[root(linked[0])] = root(c["html_url"])
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for c in findings:
+        groups.setdefault(root(c["html_url"]), []).append(c)
+    # 指摘ごとに、最も新しいコメント（GitHub が現在の位置として示すもの）を列挙する。それが退けられて
+    # いれば、指摘全体を退けたものとする（利用者は最も新しいスレッドを解決済みにするため。古くなった元の
+    # 指摘のみを解決済みにした場合は、未修正の指摘として列挙を続ける）。
+    # 標識の付いた Approve（その時点で全ての指摘が修正されたと判断したもの）より前の指摘は、修正済みと
+    # して除く（修正された指摘には再掲も解決済みの操作も無いため、除かなければ再レビューのたびに列挙が
+    # 増え続ける）。
+    approved_at = last_approval()
+    listed = []
+    for members in groups.values():
+        newest = max(members, key=lambda c: c.get("created_at") or "")
+        if newest["html_url"] not in dismissed and (newest.get("created_at") or "") > approved_at:
+            listed.append(newest)
+    return sorted(listed, key=lambda c: c.get("created_at") or "")
+
+
+def last_approval() -> str:
+    """BOT の、標識（MARKER）の付いた最新の Approve の時刻（無ければ空文字列）。
+
+    却下（DISMISSED）されたものは含めない（再度のレビューを求めて却下したものであるため）。
+    """
+    times = [
+        r.get("submitted_at") or ""
+        for r in list_all(f"/pulls/{PR_NUMBER}/reviews")
+        if by_bot(r) and r.get("state") == "APPROVED" and MARKER in (r.get("body") or "")
+    ]
+    return max(times, default="")
+
+
+def location(comment: dict[str, Any]) -> str:
+    if "path" not in comment:
+        return "a comment on the pull request"
+    # 行番号と commit は同じ時点のもの（付与した時点の original_line と original_commit_id）を組み合わせる
+    # （line は最新の head での位置であり、original_commit_id と組み合わせると別の箇所を指す）。
+    number = comment.get("original_line")
+    line = f":{number}" if number else ""
+    commit = comment.get("original_commit_id", "")
+    # LEFT の行番号は、その commit のファイルではなく、ベースのファイルのものである。
+    if comment.get("side") == "LEFT":
+        return f"{comment['path']}{line} on the base side of the diff at commit {commit}"
+    return f"{comment['path']}{line}, commit {commit}"
+
+
+def rereview_prompt() -> str:
+    findings = previous_findings()
+    if findings:
+        listed = "\n".join(
+            f"- {c['html_url']} ({location(c)})\n"
+            # 引用する本文からワークフローの標識を除く（Claude が新しいコメントへ転記しないように）。
+            + re.sub(r"^", "  > ", strip_tags(c["body"]), flags=re.MULTILINE)
+            for c in findings
+        )
+    else:
+        listed = "(none)"
+    if REVIEW_BASE:
+        scope = (
+            f"Review only the changes made since the previous review: "
+            f"`git diff {REVIEW_BASE} {HEAD_SHA}`. Only flag issues on lines that are part of that "
+            "diff and also part of the pull request diff (`gh pr diff`), so that changes merged in "
+            "from the base branch are not reviewed. The earlier findings in item 3 are the only "
+            "exception: check them wherever they are in the pull request diff, even on lines that "
+            "this diff does not touch."
+        )
+    else:
+        scope = (
+            f"The previous head ({PREVIOUS_SHA}) is no longer an ancestor of the current head (the "
+            "branch was rewritten), so review the whole pull request diff as the procedure says."
+        )
+    return f"""This is a RE-REVIEW of pull request {PR_URL} (current head {HEAD_SHA}).
+Claude already reviewed this pull request at commit {PREVIOUS_SHA}. Follow the code review procedure
+below with these changes, and pass them on to every subagent that they affect:
+
+1. {STEP_1} (Claude's earlier comments are expected for a re-review.)
+2. {scope}
+3. These are the findings Claude posted in earlier reviews (some may come from a review that did not
+   finish, and were never confirmed by a verdict). For each one, check whether it still
+   applies at the current head. A finding that still applies is an issue of this review: validate
+   it like the others (step 5) and, if it is still valid, post a new inline comment on the current
+   code that says it is still unresolved, contains the original comment's URL exactly as listed
+   below, and contains the exact text `{REPOST_TAG}`. Do not post anything for findings that have been fixed.
+{listed}
+4. {SUMMARY}
+
+{GIT_NOTE}
+
+--- Code review procedure ---
+
+{procedure()}"""
+
+
+# --- 実行 ----------------------------------------------------------------------------------------
+
+
+async def main() -> int:
+    ok = False
+    try:
+        ok = await review()
+    finally:
+        write_results(ok)
+    return 0 if ok else 1
+
+
+async def review() -> bool:
+    # 指示は OIDC トークンより先に組み立てる（トークンの寿命をレビューに充てる）。
+    prompt = rereview_prompt() if REREVIEW else review_prompt()
+
+    # mkdtemp は作成したディレクトリを作成者のみが読み書きできるものとする。
+    token_dir = Path(tempfile.mkdtemp(prefix="claude-review-oidc-"))
+    token_file = token_dir / "token"
+    write_identity_token(token_file)
+    # OIDC トークンを取得するための値を、このプロセスの環境から除去する（Claude が別のトークンを
+    # 取得できないように）。Python の SDK は ClaudeAgentOptions.env を、このプロセスの環境に重ねて
+    # CLI に渡すため、env から除くだけでは除去されない。ANTHROPIC_IDENTITY_TOKEN は、ファイルより
+    # 優先されうるため除去する。
+    for name in (
+        "ACTIONS_ID_TOKEN_REQUEST_URL",
+        "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+        "ANTHROPIC_IDENTITY_TOKEN",
+    ):
+        os.environ.pop(name, None)
+    # 任意のリポジトリ変数（ANTHROPIC_WORKSPACE_ID）は、未設定でも空文字列として渡されるため、空ならば
+    # 除去する（空の値をワークスペースの ID として扱わせないため）。
+    if not os.environ.get("ANTHROPIC_WORKSPACE_ID"):
+        os.environ.pop("ANTHROPIC_WORKSPACE_ID", None)
+
+    # プラグインのコマンドが宣言しているもの（gh の読み取りと、コメントのツール）に、サブエージェントの
+    # 起動と読み取りを加えたもの。他のものは確認せずに拒否する。gh pr comment は許可せず、まとめの
+    # コメントもツールで集める（PR に書き込ませない）。ファイルの読み取り（Read・Glob・Grep）は
+    # ワークスペース（作業ディレクトリ。PR の head のチェックアウト）の中に限る。拒否する場所を列挙する
+    # 方式では、上位のディレクトリ（/ など）を起点とする Grep・Glob が、拒否した場所（OIDC トークンの
+    # ファイル・/proc）に及ぶため。
+    allowed_tools = [
+        "Agent",
+        "Task",
+        "TodoWrite",
+        "Read(./**)",
+        "Glob(./**)",
+        "Grep(./**)",
+        "Bash(gh pr view:*)",
+        "Bash(gh pr diff:*)",
+        "Bash(gh pr list:*)",
+        "Bash(gh issue view:*)",
+        "Bash(gh issue list:*)",
+        "Bash(gh search:*)",
+        "mcp__github_inline_comment__create_inline_comment",
+        "mcp__github_inline_comment__create_summary_comment",
+    ]
+    # 変更された箇所の履歴（git log・git blame）と、再レビューの前回からの差分を確認するため。
+    allowed_tools.append("mcp__github_inline_comment__git")
+
+    options = ClaudeAgentOptions(
+        model=MODEL,
+        env={"ANTHROPIC_IDENTITY_TOKEN_FILE": str(token_file)},
+        mcp_servers={
+            "github_inline_comment": create_sdk_mcp_server(
+                name="github_inline_comment",
+                version="1.0.0",
+                tools=[create_inline_comment, create_summary_comment, git],
+            ),
+        },
+        allowed_tools=allowed_tools,
+        # 読み取りはワークスペースの中に限るが（allowed_tools）、念のため、OIDC トークンのファイルと、
+        # プロセスの環境（/proc の environ。除去する前の値が残る）も明示的に拒否する（絶対パスは // で
+        # 始めて指定する）。git は引数を検証するツールでのみ実行させる。
+        disallowed_tools=[
+            f"Read(/{token_dir}/**)",
+            f"Grep(/{token_dir}/**)",
+            f"Glob(/{token_dir}/**)",
+            "Read(//proc/**)",
+            "Grep(//proc/**)",
+            "Glob(//proc/**)",
+            # /dev/fd などは /proc を指すシンボリックリンクであるため、併せて拒否する。
+            "Read(//dev/**)",
+            "Grep(//dev/**)",
+            "Glob(//dev/**)",
+            "Bash(gh pr comment:*)",
+            "Bash(git:*)",
+        ],
+        permission_mode="dontAsk",
+        # 読み取りを許可する範囲（./**）の起点。
+        cwd=str(Path.cwd()),
+        # PR のチェックアウトにある .claude/ の設定（フックなど）は読み込まない。PR の側で書き換え
+        # られるため。CLAUDE.md はプラグインがファイルとして読み込む。
+        setting_sources=[],
+    )
+
+    refresher = asyncio.create_task(refresh_identity_token(token_file))
+    try:
+        return await run(prompt, options)
+    finally:
+        refresher.cancel()
+        # 後の段に OIDC トークンを残さない。
+        shutil.rmtree(token_dir, ignore_errors=True)
+
+
+async def run(prompt: str, options: ClaudeAgentOptions) -> bool:
+    ok = False
+    async for message in query(prompt=prompt, options=options):
+        if isinstance(message, AssistantMessage):
+            for block in message.content:
+                # ログは公開されるため、トークンを除去してから出力する。
+                if isinstance(block, TextBlock) and block.text.strip():
+                    print(redact(block.text), flush=True)
+                elif isinstance(block, ToolUseBlock):
+                    print(f"-> {block.name}", flush=True)
+        elif isinstance(message, ResultMessage):
+            summary = {
+                "subtype": message.subtype,
+                "is_error": message.is_error,
+                "num_turns": message.num_turns,
+                "total_cost_usd": message.total_cost_usd,
+                "result": redact(message.result or ""),
+            }
+            print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
+            ok = not message.is_error
+    return ok
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))
