@@ -1,4 +1,4 @@
-<#
+﻿<#
     vw-install.ps1 — install ONE build of the min-nano_structure Vectorworks plug-in
     into a Vectorworks Plug-Ins folder (Windows; 2026 by default, 2025 with -Vw 2025).
 
