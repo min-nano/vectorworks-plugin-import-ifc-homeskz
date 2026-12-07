@@ -51,6 +51,9 @@ namespace HomeskzIfcImport::draw
 {
 	namespace
 	{
+		// 通り芯の PIO（Vectorworks 組み込みのグリッド線）のユニバーサル名。
+		const char* const kGridAxisPlugin = "GridAxis";
+
 		// 1 本の通り芯を描画する。開いたポリラインをパスに、空グループをプロファイルにして
 		// GridAxis PIO を生成し、クラス・軸名ラベル・基点バブルを設定して再計算する。何か
 		// 1 つでも配置できたら true。PIO 生成に失敗したらパスのポリライン（絶対座標の直線）を
@@ -80,9 +83,8 @@ namespace HomeskzIfcImport::draw
 			// パス＋プロファイルから GridAxis のカスタムオブジェクト（PIO）を生成する。
 			// 第 4 引数は生成後に再計算するか（true）。'GridAxis' PIO が無い等で失敗（nil）
 			// したらパスのポリラインをフォールバックにする。
-			const TXString kGridAxis("GridAxis");
-			MCObjectHandle object =
-				CreatePathCustomObject(kGridAxis, pathHandle, profileGroup.GetThisObject(), true);
+			MCObjectHandle object = CreatePathCustomObject(TXString(kGridAxisPlugin), pathHandle,
+														   profileGroup.GetThisObject(), true);
 
 			if (object != nil)
 			{
@@ -115,6 +117,10 @@ namespace HomeskzIfcImport::draw
 		// 通り芯は**自分でレイヤを作ってよい**要素（ほかは伏図記号のレイヤだけ。draw/ColumnMark。
 		// 他はストーリ由来のレイヤに乗る）。
 		PrepareLayer(document.grids.front().layer);
+		// 1 本目を生成する前に PIO の定義を用意する（理由は DrawUtil の
+		// PrepareCustomObjectDefinition。用意しないと、テンプレートにグリッド線の定義が無い文書では
+		// 1 本目で「生成」の設定ダイアログが出て取り込みが止まる）。
+		PrepareCustomObjectDefinition(kGridAxisPlugin);
 
 		std::size_t drawn = 0;
 		for (const core::GridCommand& grid : document.grids)

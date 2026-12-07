@@ -246,6 +246,9 @@ namespace HomeskzIfcImport::draw
 	{
 		if (document.columns.empty())
 			return 0;
+		// 1 本目を生成する前に構造材 PIO の定義を用意する（DrawUtil の
+		// PrepareCustomObjectDefinition。CreateCustomObjectPath でも「生成」の設定ダイアログが出る）。
+		PrepareCustomObjectDefinition(kStructuralMemberPlugin);
 
 		std::size_t drawn = 0;
 		StructuralFailures failures;
