@@ -7,6 +7,8 @@
 
 #include "core/Trace.h"
 
+#include "core/FilePath.h"
+
 #include <array>
 #include <chrono>
 #include <cstdio>
@@ -76,7 +78,7 @@ namespace HomeskzIfcImport::core::trace
 		s.start = std::chrono::steady_clock::now();
 		s.open = true;
 		++s.session;
-		s.out.open(path, std::ios::out | std::ios::trunc);
+		s.out.open(utf8Path(path), std::ios::out | std::ios::trunc);
 		if (!s.out.is_open())
 			return false; // 書けない場所でも**インポートは続ける**（診断は付随機能）
 		s.path = path;

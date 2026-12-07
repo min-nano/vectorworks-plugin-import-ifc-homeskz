@@ -1,4 +1,4 @@
-<#
+﻿<#
     vw-token.ps1 — GitHub のトークンの在り処（Windows）。**同梱スクリプトが共有する
     唯一の実装**で、保存先・探索順・DPAPI の出入り口はここ 1 か所にある
     （CLAUDE.md「重複を作らない置き場所」。macOS の対は scripts/vw-token.sh）。

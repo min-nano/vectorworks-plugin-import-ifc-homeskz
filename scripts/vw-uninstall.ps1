@@ -1,4 +1,4 @@
-<#
+﻿<#
     vw-uninstall.ps1 — remove ONE installed build of the min-nano_structure Vectorworks
     plug-in from a Vectorworks 2026 Plug-Ins folder (Windows).
 

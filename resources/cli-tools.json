@@ -1,0 +1,20 @@
+{"format":1,"tools":[
+  {"name":"ifc_summary",
+   "description":"ホームズ君 IFC を解析し、要素ごとの命令数を返す（図面に触れない）",
+   "kind":"read",
+   "routine":"MinNanoStructure_IfcSummary",
+   "params":[
+     {"name":"ifc","type":"kStringArgType","description":"IFC ファイルの絶対パス"},
+     {"name":"summary","type":"kStringVarArgType","description":"解析の結果の JSON（{\"commands\":総数,\"elements\":[{\"label\",\"unit\",\"commands\"}]}）"},
+     {"name":"status","type":"kStringVarArgType","role":"status"}]},
+  {"name":"import_ifc",
+   "description":"ホームズ君 IFC を前面の図面へダイアログなしで取り込む（取り消し 1 回で戻る）",
+   "kind":"write",
+   "routine":"MinNanoStructure_ImportIfc",
+   "params":[
+     {"name":"ifc","type":"kStringArgType","description":"IFC ファイルの絶対パス"},
+     {"name":"settings","type":"kStringArgType","default":"{}","description":"取り込み設定の上書き（JSON の文字列。symbols・title_block・dimension・merge_levels・skip_sections・rafter）。書かない項目は前面の図面から組んだ既定"},
+     {"name":"drawn","type":"kLongVarArgType","description":"描画できた数（要素ごとの合計）"},
+     {"name":"log","type":"kStringVarArgType","description":"診断ログのパス"},
+     {"name":"status","type":"kStringVarArgType","role":"status"}]}
+]}
