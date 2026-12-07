@@ -418,9 +418,10 @@ TEST(ColumnWallSheetsCarryOnlyColumnsWallsAndGrid)
 					   for (const SheetCommand* sheet : sheets)
 					   {
 						   titles.insert(sheet->title);
-						   // 通り芯と凡例は必ず載り、横架材・床・伏図記号は載らない（柱と耐力壁の図）。
+						   // 通り芯は必ず載り、横架材・床・伏図記号と凡例は載らない（柱と耐力壁の図。
+						   // 並ぶシンボルが無いので凡例は空の箱になる）。
 						   CHECK(contains(sheet->viewport.layers, core::kGridLayer));
-						   CHECK(sheet->legend.has_value());
+						   CHECK(!sheet->legend.has_value());
 						   CHECK(sheet->viewport.grayedLayers.empty());
 						   for (const std::string& layer : sheet->viewport.layers)
 						   {
@@ -644,12 +645,11 @@ TEST(FloorMoyaAndColumnWallSheetsAlwaysCarryLegend)
 		failures,
 		[&](const std::string&, const Model& model)
 		{
-			// 柱梁伏図・母屋伏図・柱壁伏図は**必ず**凡例を載せる（何が並ぶかは凡例オブジェクト自身の
+			// 柱梁伏図・母屋伏図は**必ず**凡例を載せる（何が並ぶかは凡例オブジェクト自身の
 			// ソース定義が決めるので、解析側では中身の有無を判断できない）。命令が持つのは
 			// 「凡例が有る」ことだけで、基礎伏図の凡例との違いも「どの伏図に載るか」しかない。
 			for (const std::vector<SheetCommand>& sheets :
-				 {buildFloorFramingSheetCommands(model), buildMoyaSheetCommands(model),
-				  buildColumnWallSheetCommands(model)})
+				 {buildFloorFramingSheetCommands(model), buildMoyaSheetCommands(model)})
 			{
 				for (const SheetCommand& sheet : sheets)
 				{

@@ -388,12 +388,13 @@ namespace HomeskzIfcImport::parse
 				layers.emplace_back(core::kGridLayer);
 
 				// タイトルは床伏図と同じく、階に伏図レベルが 2 つ以上あれば高さを添える
-				// （"2階柱壁伏図（FL-872）"）。凡例は床伏図と同じく常に載せる。
+				// （"2階柱壁伏図（FL-872）"）。凡例は載せない——映るのは柱・耐力壁・通り芯だけで
+				// シンボルが無く、凡例が空の箱（幅 0）になるため（実機で確認。CLAUDE.md
+				// 開発の基本方針 5）。
 				std::string title =
 					columnWallPlanTitle(i) + planLevelTitleSuffix(planLevels, level);
-				commands.push_back(
-					LevelSheet{k, makeSheet(core::PlanKind::ColumnWall, std::move(title),
-											std::move(layers), true)});
+				commands.push_back(LevelSheet{
+					k, makeSheet(core::PlanKind::ColumnWall, std::move(title), std::move(layers))});
 			}
 			return commands;
 		}
