@@ -316,6 +316,8 @@ def main(argv: list[str] | None = None) -> int:
     text, regressed = report(load_baseline(baseline_path), current)
     print(text)
     if args.out:
+        # 全件がテンプレートを開けずに終わると run_one はフォルダを作らないので、ここでも作る。
+        args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "results.json").write_text(dump_baseline(current), encoding="utf-8")
         (args.out / "report.md").write_text(text, encoding="utf-8")
     if args.update_baseline:
