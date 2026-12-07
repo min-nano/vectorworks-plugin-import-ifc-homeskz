@@ -19,6 +19,8 @@ M45 で廃止したので、**CLI のツール `min-nano_structure.import_ifc`�
 
 前提: Vectorworks が起動していて、cli（`vw2026`）と本プラグインの CLI のツールが使えること
 （`vw2026 tools` に `min-nano_structure.import_ifc` が載る。`docs/dev-notes/design/cli-provider.md`）。
+本プラグインはまだ `vw2026 install` で配布していないので、cli が提供者として認識するには、同ページの
+手順どおりインストールの記録（`{}`）を手で置きます（cli の issue #135 で配布方法を移行するまでの暫定）。
 テンプレートを開いたときにフォントの置き換えなどのダイアログが出ない設定にしておきます（cli の
 [推奨設定](https://github.com/min-nano/vectorworks-plugin-command-line-interface/blob/main/docs/recommended-settings.md)。
 ダイアログの最中に書き込むツールを呼ぶと Vectorworks が異常終了しうる。cli の issue #183）。
