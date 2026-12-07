@@ -174,6 +174,12 @@ vw_add_test(CoreDrawTimingTests CoreDrawTimingTests.cpp CORE)
 # 上書き。src/core/ImportSettings）を読む基盤なので、後者が主目的。
 vw_add_test(CoreJsonTests CoreJsonTests.cpp CORE)
 
+# UTF-8 のパス文字列の変換（src/core/FilePath）: 非 ASCII の文字が変換で変わらないことと、
+# 日本語の名前のフィクスチャをこの変換を通して開けること。Windows で `std::string` の
+# パスが ANSI コードページで解釈される不具合の再発防止の土台（Linux では不具合そのものは
+# 再現しない）。
+vw_add_test(CoreFilePathTests CoreFilePathTests.cpp CORE FIXTURES)
+
 # Minimal STEP reader (src/parse/Step): tokeniser + entity graph exercised on
 # small synthetic STEP snippets (references, numbers, strings, enums, nested
 # lists, typed values, referrers/resolve, determinism). SDK-free.
@@ -428,6 +434,13 @@ vw_add_test(CoreImportSettingsTests CoreImportSettingsTests.cpp CORE)
 # keep the default name). Runs buildDocument over every fixture, so it is one of
 # the slower tests (see the COST list below).
 vw_add_test(ParseImportOptionsTests ParseImportOptionsTests.cpp CORE FIXTURES)
+
+# CLI（vw2026）へ公開するツール（src/CliRoutines.h・src/parse/CliTools）: 殻が登録する表と
+# 配布 zip に入れる resources/cli-tools.json の一致（cli は食い違うと呼ばない）・成否の JSON・
+# ifc_summary の結果・import_ifc の引数の検証。全フィクスチャを解析する。
+vw_add_test(CliToolsTests CliToolsTests.cpp CORE FIXTURES)
+target_compile_definitions(
+	CliToolsTests PRIVATE "HOMESKZ_CLI_TOOLS_JSON=\"${CMAKE_SOURCE_DIR}/resources/cli-tools.json\"")
 
 # --- 並列実行（ctest -j）の詰め方 ---------------------------------------------
 # 重いテストから開始させるため、所要時間の長い数本に COST を明示する。ctest が必要と

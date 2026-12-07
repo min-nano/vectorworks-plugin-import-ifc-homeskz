@@ -16,6 +16,7 @@
 #include "parse/BuildDocument.h"
 #include "parse/Summary.h"
 #include "core/Document.h"
+#include "core/FilePath.h"
 #include "core/ImportOptions.h"
 #include "core/Trace.h"
 #include "draw/ExecuteDocument.h"
@@ -30,6 +31,7 @@
 #include <cstddef>
 #include <exception>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -44,7 +46,7 @@ namespace HomeskzIfcImport::draw
 		// ファイルだったのかを最初に切り分けられる。
 		unsigned long long FileSizeOf(const std::string& path)
 		{
-			std::ifstream in(path, std::ios::binary | std::ios::ate);
+			std::ifstream in(core::utf8Path(path), std::ios::binary | std::ios::ate);
 			if (!in)
 				return 0;
 			const std::streamoff size = in.tellg();
@@ -114,10 +116,13 @@ namespace HomeskzIfcImport::draw
 		// インポート本体。解析 → 描画を通し、結果一式を返す。**例外はここでは受けず**、
 		// 下の runImportRound が 1 か所だけで受け止める。進捗ダイアログは RAII なので、
 		// 途中で例外が出てもデストラクタが閉じる。
+		//
+		// progress が nullptr なら進捗ダイアログを開いて報告する（本番のコマンド）。
 		ImportRound runImportRoundUnguarded(const std::string& ifcPath,
 											const core::ImportOptions& options, bool settingsShown,
 											const std::string& settingsNote,
-											const std::string& prologue)
+											const std::string& prologue,
+											core::ProgressReporter* progress)
 		{
 			ImportRound result;
 			result.startedAt = core::trace::localTimestamp();
@@ -149,7 +154,13 @@ namespace HomeskzIfcImport::draw
 			// 見出しとバーを進める。描画は横架材・垂木を 1 本ずつ SDK で生成するため数百回の
 			// 呼び出しになり、これが無いと VectorWorks が固まったように見える
 			// （draw/ProgressDialog.h「なぜ要るか」）。
-			draw::ProgressDialog progress("ホームズ君 IFC インポート", FileNameOf(ifcPath));
+			std::unique_ptr<draw::ProgressDialog> dialog;
+			if (progress == nullptr)
+			{
+				dialog = std::make_unique<draw::ProgressDialog>("ホームズ君 IFC インポート",
+																FileNameOf(ifcPath));
+				progress = dialog.get();
+			}
 
 			// Phase 1（SDK 非依存）: IFC を解析して命令セット（Document）を組み立てる。
 			// 読み込み失敗も例外を漏らさず空の Document として返る（1 要素の欠損で止めない）。
@@ -157,7 +168,7 @@ namespace HomeskzIfcImport::draw
 			// beginPhase）が書き出し、要素側は `trace::log` を持たない（core/Trace.h「誰が
 			// 書くか」。例外は耐力壁 PIO のリセットだけ）。
 			core::trace::note("=== 解析 ===");
-			core::Document document = parse::buildDocument(ifcPath, progress, options);
+			core::Document document = parse::buildDocument(ifcPath, *progress, options);
 			LogUndoState("afterParse");
 
 			// Phase 2（SDK 依存）: 命令セットを検証してから各要素を描画する。検証を通らなければ
@@ -167,11 +178,12 @@ namespace HomeskzIfcImport::draw
 			// executeDocument から戻った時点でイベントは閉じているので、building=no に
 			// なっているはず——そこが崩れると「取り消し」で図面が壊れるので、ログで確認する。
 			core::trace::note("=== 描画 ===");
-			const draw::DrawCounts drawn = draw::executeDocument(document, progress);
+			const draw::DrawCounts drawn = draw::executeDocument(document, *progress);
 			LogUndoState("afterDraw");
 
 			// 完了ダイアログの前に進捗ダイアログを閉じる（2 枚重ねない）。
-			progress.close();
+			if (dialog)
+				dialog->close();
 
 			const double seconds =
 				std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
@@ -278,31 +290,53 @@ namespace HomeskzIfcImport::draw
 	// 「エラーハンドリング・所有権」）。1 要素の欠損で全体を止めない寛容さ（parse / draw の
 	// 中で continue する）は従来どおりで、ここへ来るのは「そこでも吸収できなかった異常」だけ。
 	//
-	// **呼び出し側は failed を確認するだけでよい。** 本番のコマンドは結果ダイアログへ、テストの
-	// 周は「報告を書かずに失敗として返す」の判断へ使う——どちらも try/catch を書かずに済む。
+	// **呼び出し側は failed を確認するだけでよい。** 本番のコマンドは結果ダイアログへ、CLI の
+	// import_ifc は成否の出力へ使う——どちらも try/catch を書かずに済む。
+	namespace
+	{
+		ImportRound runImportRoundGuarded(const std::string& ifcPath,
+										  const core::ImportOptions& options, bool settingsShown,
+										  const std::string& settingsNote,
+										  const std::string& prologue,
+										  core::ProgressReporter* progress)
+		{
+			try
+			{
+				return runImportRoundUnguarded(ifcPath, options, settingsShown, settingsNote,
+											   prologue, progress);
+			}
+			catch (const std::exception& error)
+			{
+				ImportRound failed;
+				failed.body = ReportImportError(ifcPath, error.what());
+				failed.failed = true;
+				return failed;
+			}
+			catch (...)
+			{
+				// std::exception ですらないもの（サードパーティや処理系が投げるもの）。
+				// 何が起きたかは分からないが、**それでも VW を落とさない**ことが最優先。
+				ImportRound failed;
+				failed.body = ReportImportError(ifcPath, "");
+				failed.failed = true;
+				return failed;
+			}
+		}
+	} // namespace
+
 	ImportRound runImportRound(const std::string& ifcPath, const core::ImportOptions& options,
 							   bool settingsShown, const std::string& settingsNote,
 							   const std::string& prologue)
 	{
-		try
-		{
-			return runImportRoundUnguarded(ifcPath, options, settingsShown, settingsNote, prologue);
-		}
-		catch (const std::exception& error)
-		{
-			ImportRound failed;
-			failed.body = ReportImportError(ifcPath, error.what());
-			failed.failed = true;
-			return failed;
-		}
-		catch (...)
-		{
-			// std::exception ですらないもの（サードパーティや処理系が投げるもの）。
-			// 何が起きたかは分からないが、**それでも VW を落とさない**ことが最優先。
-			ImportRound failed;
-			failed.body = ReportImportError(ifcPath, "");
-			failed.failed = true;
-			return failed;
-		}
+		return runImportRoundGuarded(ifcPath, options, settingsShown, settingsNote, prologue,
+									 nullptr);
+	}
+
+	ImportRound runImportRound(const std::string& ifcPath, const core::ImportOptions& options,
+							   bool settingsShown, const std::string& settingsNote,
+							   const std::string& prologue, core::ProgressReporter& progress)
+	{
+		return runImportRoundGuarded(ifcPath, options, settingsShown, settingsNote, prologue,
+									 &progress);
 	}
 } // namespace HomeskzIfcImport::draw

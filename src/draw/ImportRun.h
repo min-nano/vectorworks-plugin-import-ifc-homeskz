@@ -2,11 +2,11 @@
 //	draw/ImportRun.h
 //
 //	**取り込み 1 周ぶんの部品**（ファイル選択・ビルドの素性・解析＋描画＋集計）。
-//	**取り込みの入口どうしが、ここだけを共有する。** いまの入口は本番の取り込みコマンド
-//	1 つで、今後 CLI の `import_ifc`（docs/dev-notes/design/cli-provider.md）が並ぶ:
+//	**取り込みの入口どうしが、ここだけを共有する。** いまの入口は本番の取り込みコマンドと
+//	CLI の `import_ifc`（docs/dev-notes/design/cli-provider.md）の 2 つ:
 //
 //	    draw/ImportCommand … 本番。ファイル選択 → 設定 → runImportRound → 結果ダイアログ
-//	    （CLI の import_ifc） … 渡された条件 → runImportRound → 結果を値で返す
+//	    draw/CliImport     … 渡された条件 → runImportRound → 結果を値で返す（ダイアログなし）
 //
 //	**どの入口も同じ runImportRound を通る**ので、入口ごとの都合は入口の側に閉じ、本番の
 //	経路にほかの入口の分岐を入れない（M25〜M44 は MCP の実機テストがもう 1 つの入口だった。
@@ -28,6 +28,7 @@
 
 #include "core/Document.h"
 #include "core/ImportOptions.h"
+#include "core/Progress.h"
 #include "parse/Summary.h"
 
 #include <string>
@@ -73,4 +74,13 @@ namespace HomeskzIfcImport::draw
 	ImportRound runImportRound(const std::string& ifcPath, const core::ImportOptions& options,
 							   bool settingsShown, const std::string& settingsNote,
 							   const std::string& prologue);
+
+	// 進捗の報告先を呼び出し側が渡す形。上の形は進捗ダイアログ（draw/ProgressDialog）を開いて
+	// これを呼ぶ。**ダイアログを 1 枚も出さない入口**（CLI の import_ifc。draw/CliImport）は
+	// core::NullProgressReporter を渡す——進捗ダイアログは 1 件ごとにイベントを処理させる
+	// （yield）ので、cli の受付処理（OS タイマーの周期処理）の中で開くと、その間に別の要求を
+	// 処理しうる。中止も受け付けない（cancelled は常に false）。
+	ImportRound runImportRound(const std::string& ifcPath, const core::ImportOptions& options,
+							   bool settingsShown, const std::string& settingsNote,
+							   const std::string& prologue, core::ProgressReporter& progress);
 } // namespace HomeskzIfcImport::draw
