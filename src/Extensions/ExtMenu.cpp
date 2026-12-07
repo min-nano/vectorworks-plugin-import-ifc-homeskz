@@ -77,30 +77,21 @@ namespace HomeskzIfcImport
 	} // namespace
 } // namespace HomeskzIfcImport
 
-// Every extension needs a globally unique ID and universal name. The stable and
-// dev builds MUST use different ones so both plug-ins can be loaded at once.
+// Every extension needs a globally unique ID and universal name. They are the same
+// for the release and the prerelease builds (one plug-in. src/BuildConfig.h), and
+// must never change: they are the command's identity in users' workspaces.
 //
 // NOLINT: IMPLEMENT_VWMenuExtension is an SDK macro whose expansion trips
 // misc-const-correctness (a `static VWIID iid` it could mark const); that is the
 // macro's code, not ours, so silence the check across the two invocations.
 // NOLINTBEGIN(misc-const-correctness)
-#ifdef VW_DEV_BUILD
-// UUID: 2368a4b2-0497-4bcc-89f6-fc436736de2b  (dev build)
-IMPLEMENT_VWMenuExtension(
-	/*Extension class*/ CExtMenuImportIfc,
-	/*Event sink*/ CImportIfcMenu_EventSink,
-	/*Universal name*/ PLUGIN_UNIVERSAL_NAME,
-	/*Version*/ 1,
-	/*UUID*/ 0x2368a4b2, 0x0497, 0x4bcc, 0x89, 0xf6, 0xfc, 0x43, 0x67, 0x36, 0xde, 0x2b);
-#else
-// UUID: 137bde33-b2f1-4382-b3dc-1eef297f1b12  (stable build)
+// UUID: 137bde33-b2f1-4382-b3dc-1eef297f1b12
 IMPLEMENT_VWMenuExtension(
 	/*Extension class*/ CExtMenuImportIfc,
 	/*Event sink*/ CImportIfcMenu_EventSink,
 	/*Universal name*/ PLUGIN_UNIVERSAL_NAME,
 	/*Version*/ 1,
 	/*UUID*/ 0x137bde33, 0xb2f1, 0x4382, 0xb3, 0xdc, 0x1e, 0xef, 0x29, 0x7f, 0x1b, 0x12);
-#endif
 // NOLINTEND(misc-const-correctness)
 
 // ---------------------------------------------------------------------------
@@ -134,9 +125,8 @@ void CImportIfcMenu_EventSink::DoInterface()
 	// もう新しいコードが動く**（src/PayloadSession.h）。確保したあとでは、本体のコードが
 	// スタックに載っているためアンロードできず、反映は次回になる。
 	//
-	// **ここに実機テストは無い**（M25）。実機テストは MCP の `vw_run_test` だけが起こす
-	// （src/draw/Feedback.h）——本番の入口を開発の都合で分岐させない、というのがこの分け方の
-	// 要点である。
+	// **ここに開発の都合の分岐は無い**（M25）——本番の入口を開発の都合で分岐させない、
+	// というのが入口の分け方の要点である。
 	//
 	// 例外はここで止める——更新は取り込みに付随する処理でしかなく、失敗しても取り込みは
 	// 続けなければならない。
@@ -154,8 +144,9 @@ void CImportIfcMenu_EventSink::DoInterface()
 	}
 	// NOLINTEND(bugprone-empty-catch)
 
-	// インストールできなかった・殻まで変わった、のどちらかで取り込みへ進まない。更新の側が
-	// 理由を表示し終えている（src/UpdaterFlow.cpp）。
+	// インストールできなかったときだけ取り込みへ進まない（殻まで変わって再起動を後にした
+	// ときは進む。src/UpdaterHost.h の戻り値）。更新の側が理由を表示し終えている
+	// （src/UpdaterFlow.cpp）。
 	if (!proceed)
 		return;
 

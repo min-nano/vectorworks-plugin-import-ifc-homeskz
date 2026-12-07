@@ -229,7 +229,7 @@ namespace HomeskzIfcImport::parse
 					!markLayer.empty())
 					layers.push_back(markLayer);
 
-				// 耐力壁は映さない（M45。ご要望）。耐力壁は階ごとの柱壁伏図
+				// 耐力壁は映さない（M46。ご要望）。耐力壁は階ごとの柱壁伏図
 				// （buildColumnWallSheetCommands）にだけ映す。
 
 				// 登り梁はこの伏図レベルの高さを跨ぐものを映す（ご要望。parse/PlanLevel の
@@ -361,7 +361,7 @@ namespace HomeskzIfcImport::parse
 			const std::vector<ColumnSpan> spans = collectColumnSpans(context.columns(), planLevels);
 			const std::vector<core::ShearWallCommand>& shearWalls = context.shearWalls();
 
-			// 柱壁伏図は**床伏図と同じ単位（伏図レベル）で 1 枚ずつ**作る（ご要望。M45）。
+			// 柱壁伏図は**床伏図と同じ単位（伏図レベル）で 1 枚ずつ**作る（ご要望。M46）。
 			// スキップフロアで階を複数段で表すなら、その段ごとに 1 枚。床伏図と同じ規則で
 			// 作るので、床伏図 1 枚に柱壁伏図 1 枚が対になる。
 			std::vector<LevelSheet> commands;
@@ -409,7 +409,7 @@ namespace HomeskzIfcImport::parse
 		std::vector<core::SheetCommand> commands = buildFoundationSheetCommands(context);
 		const std::size_t numbered = commands.size();
 
-		// 柱梁伏図と柱壁伏図は**下から積み上げる**（ご要望。M45）: 伏図レベルの順に、その
+		// 柱梁伏図と柱壁伏図は**下から積み上げる**（ご要望。M46）: 伏図レベルの順に、その
 		// 伏図レベルの柱梁伏図 → 同じ伏図レベルの柱壁伏図。どちらも伏図レベルの昇順に
 		// 並んでいるので、2 つの列を伏図レベルで突き合わせて併合する。
 		const std::vector<LevelSheet> framing = framingSheets(context);

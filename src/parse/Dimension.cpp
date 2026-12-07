@@ -1611,7 +1611,7 @@ namespace HomeskzIfcImport::parse
 			// 内部の横架材に沿う列が押さえる。
 			return framingDimensionChains(members, columns, document.grids, min, max);
 		case core::PlanKind::ColumnWall:
-			// 柱壁伏図（M45）は柱の位置だけを押さえる（耐力壁の有無に依らない。ご要望）。
+			// 柱壁伏図（M46）は柱の位置だけを押さえる（耐力壁の有無に依らない。ご要望）。
 			return columnDimensionChains(columns, max);
 		case core::PlanKind::Moya:
 		{

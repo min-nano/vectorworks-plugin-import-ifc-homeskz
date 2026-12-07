@@ -7,8 +7,8 @@
 #     SDK-free half (src/core/ + src/parse/), each linking the MinNanoStructureCore
 #     library. A new parse module gets a new vw_add_test entry here.
 #
-# plus the shell/payload boundary (Payload*), the developer tools (ci-wait,
-# tidy-cache) and the MCP server (vw-mcp-server.test.py). tests/README.md has the map.
+# plus the shell/payload boundary (Payload*) and the developer tools (ci-wait,
+# tidy-cache). tests/README.md has the map.
 #
 # None of them links the Vectorworks SDK, so they build and run on any toolchain —
 # including a plain Linux runner — which is what makes the coverage job cheap.
@@ -170,20 +170,9 @@ vw_add_test(CoreDrawTimingTests CoreDrawTimingTests.cpp CORE)
 
 # 最小 JSON（src/core/Json）: 書き出し（整数の表記・エスケープ・挿入順）と読み取り
 # （往復・数・\u とサロゲート対）、そして**壊れた入力を受け付けない・深い入れ子で
-# 再帰しない**こと。SDK 非依存・フィクスチャ不要。MCP ブリッジが外部から来た
-# テキストを読む基盤なので、後者が主目的。
+# 再帰しない**こと。SDK 非依存・フィクスチャ不要。外部から来たテキスト（取り込み設定の
+# 上書き。src/core/ImportSettings）を読む基盤なので、後者が主目的。
 vw_add_test(CoreJsonTests CoreJsonTests.cpp CORE)
-
-# MCP ブリッジのスプール（src/core/Bridge）: 要求を「送った順（＝名前の昇順）に取得し、
-# 取得したら削除し、応答を原子的に書く」という受け渡しの手順と、外部から来たものへの
-# 安全弁（id の綴り検査＝スプールの外へ書かせない、壊れた要求を 1 度だけ報告する、
-# 残ったファイルの掃除）。どの道具が何を返すか（draw/McpBridge）は SDK 側なので、
-# ここには含まない。
-vw_add_test(CoreBridgeTests CoreBridgeTests.cpp CORE)
-# 書き先はビルドツリー（CoreTraceTests と同じ理由: TMPDIR 由来のパスがファイル操作へ
-# 届くと CodeQL が cpp/path-injection として報告する）。
-target_compile_definitions(CoreBridgeTests
-						   PRIVATE "HOMESKZ_BRIDGE_TEST_DIR=\"${CMAKE_CURRENT_BINARY_DIR}\"")
 
 # Minimal STEP reader (src/parse/Step): tokeniser + entity graph exercised on
 # small synthetic STEP snippets (references, numbers, strings, enums, nested
@@ -430,22 +419,9 @@ vw_add_test(ParseSummaryTests ParseSummaryTests.cpp CORE FIXTURES)
 # with which symbol) and its defaults. Pure logic, no fixtures.
 vw_add_test(CoreImportOptionsTests CoreImportOptionsTests.cpp CORE)
 
-# What the test round carries over (src/core/FeedbackSession): the record of the
-# drawings it saved itself (the only ones it may close unsaved), and how the MCP
-# `vw_run_test` settings are applied to the import options. Pure logic + a temp file.
-vw_add_test(CoreFeedbackSessionTests CoreFeedbackSessionTests.cpp CORE)
-
-# 実機テストの一時ファイルの置き場と片付け（src/core/FeedbackScratch）: ブランチごとの
-# フォルダ・q-pr-state の出力の読み方・**削除してよいものの安全弁**（置き場の直下・目印の
-# 一致・通常のファイルだけ・開いている図面の .lck が無い）と、閉じた PR のブランチ
-# だけを削除すること。書き先はビルドツリー（CoreBridgeTests と同じ理由）。
-vw_add_test(CoreFeedbackScratchTests CoreFeedbackScratchTests.cpp CORE)
-target_compile_definitions(CoreFeedbackScratchTests
-						   PRIVATE "HOMESKZ_SCRATCH_TEST_DIR=\"${CMAKE_CURRENT_BINARY_DIR}\"")
-
-# The test-round report (src/parse/Feedback): the per-element tally, the
-# drawing-state line and the log trimming that keeps the report on a UTF-8 boundary. Pure string work, no fixtures.
-vw_add_test(ParseFeedbackTests ParseFeedbackTests.cpp CORE)
+# JSON で渡された取り込み設定の当て方（src/core/ImportSettings）: 各項目が当たること・
+# 書かれていない項目は既定のままであること・読めない値を理由付きで断ること。Pure logic.
+vw_add_test(CoreImportSettingsTests CoreImportSettingsTests.cpp CORE)
 
 # The options' path through the parse phase: every module that writes a symbol
 # name into a command must go through the settings (a missing hop would silently
@@ -482,18 +458,8 @@ set_tests_properties(ParseAnchorBoltTests PROPERTIES COST 8)
 set_tests_properties(UpdaterRobustnessTests PROPERTIES COST 6)
 set_tests_properties(ParseFloorTests PROPERTIES COST 6)
 
-# MCP サーバ（scripts/mcp/vw-mcp-server.py）の回帰テスト。**受け渡しの Claude 側**を、
-# プラグインと同じ作法でスプールへ応える代役に対して動かす（Vectorworks 側は SDK が要る
-# ので CI では動かせない。tests/vw-mcp-server.test.py 冒頭）。python3 だけで走り、
-# ネットワークも SDK も要らない。
+# python3 は下の tidy-cache のテスト（TidyCacheScriptTests）が使う。
 find_program(PYTHON3_PROGRAM NAMES python3 python)
-if(PYTHON3_PROGRAM)
-	add_test(NAME McpServerTests COMMAND "${PYTHON3_PROGRAM}"
-										 "${CMAKE_CURRENT_SOURCE_DIR}/vw-mcp-server.test.py")
-elseif(VW_REQUIRE_SCRIPT_TESTS)
-	message(FATAL_ERROR "VW_REQUIRE_SCRIPT_TESTS is ON but 'python3' was not found: the MCP "
-						"server tests (vw-mcp-server.test.py) cannot run.")
-endif()
 
 # Back-end tests for the bundled updater scripts. Both SOURCE (dot-source) their
 # script and drive its q-stable / q-dev / do-install functions with the network

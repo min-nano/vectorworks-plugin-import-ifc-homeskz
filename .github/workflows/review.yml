@@ -1,0 +1,359 @@
+name: review
+
+# checks は検査・テスト・ビルド（リリースを含む）の結果（passed: 全て成功した・failed: 成功しなかったものがある）。
+# 下書きの PR の Approve の取り下げは review-draft.yml。
+on:
+  workflow_call:
+    inputs:
+      checks:
+        type: string
+        required: true
+
+# 既定は setup ジョブに必要な最小限とする。review ジョブは PR・issue の読み取りのために
+# pull-requests: read・issues: read を、Anthropic への WIF のために id-token: write を追加で持つ（PR への
+# 書き込みの権限は持たない）。PR への書き込み（pull-requests: write）を持つのは verdict ジョブのみである。
+# いずれも、呼び出し元（ci.yml）が与えた権限の範囲に限られる。
+permissions:
+  contents: read
+
+# Claude による PR の自動レビュー（docs/development/ci/pr-review.md）。command-line-interface
+# リポジトリ（portal リポジトリの方式を踏襲したもの）と同じ方式で、レビューと書き込みのジョブを分ける。
+#
+#   setup
+#       review ジョブが使用する Agent SDK（scripts/review/requirements.txt）をインストールして読み込める
+#       かと、code-review プラグインを固定した commit から取り出せるかのみを確認する（Claude は実行
+#       しない）。Dependabot が SDK やプラグインの固定（submodule）を更新する PR では review ジョブが
+#       実行されないため、解決できない版の組み合わせや、置き場所が変更された commit に更新したことを
+#       ここで検出する。
+#
+#   review
+#       レビュー準備完了の PR のみ。検査・テスト・ビルド（リリースを含む）が全て成功した場合に、
+#       Claude が PR をレビューする（前回の判定があれば、その後の変更のみを再レビューする）。PR には
+#       書き込まず、コメントを成果物（review-results-<試行の番号>）に集める。
+#
+#   verdict
+#       review ジョブの終了後に、集めたコメントを投稿し、判定（Approve / Request changes）を必ず出す。
+#       このジョブが失敗しているのは、レビューが最後まで終了しなかった（その場合は Request changes を
+#       出してある）か、判定を出せなかったことを示し、テストの失敗を示すものではない。
+#
+# レビューと書き込みを分けるのは、Claude が PR のコメント（公開リポジトリでは誰でも書き込める）を
+# 読み取るためである。その内容に誘導されても、review ジョブは PR に書き込めず、その GITHUB_TOKEN は
+# 読み取りの権限のみで、ジョブの終了とともに失効する（verdict ジョブが投稿する時点では使用できない）。
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # スクリプトのみを使用する。マージ用のコミットは、実行までの間のベースブランチの変更で
+          # 作成し直される・失われることがあるため、head を取り出す。
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install the Agent SDK
+        # review ジョブと同じ手順でインストールし、読み込めることを確認する。
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --disable-pip-version-check \
+            -r scripts/review/requirements.txt
+          "$RUNNER_TEMP/venv/bin/pip" check
+          "$RUNNER_TEMP/venv/bin/python" -I -c 'import claude_agent_sdk'
+      - name: Fetch the pinned code-review plugin
+        run: scripts/review/plugin.sh "$RUNNER_TEMP/plugins"
+
+  review:
+    # レビューの内容は Anthropic の公式の code-review プラグイン（`/code-review:code-review`）の手順に
+    # 委ねる。何を確認し、どの指摘を除外するかはプラグインが決定する（並列のエージェントが CLAUDE.md
+    # への準拠とバグを確認し、確信度の低い指摘を除外する）。追記するのは、手順の最初の判断で停止して
+    # よい場合を「閉じている・下書き」に限定することと、コメントを専用のツールで集めることのみである
+    # （scripts/review/review.py）。リポジトリ固有の観点は CLAUDE.md に記述し、プラグインはそれに
+    # 照らして確認する。
+    #
+    # プラグインは Claude Agent SDK で実行する（claude-code-action は Max / Team プランに付属する API
+    # クレジットの対象外であるため使用しない）。API は Claude Platform を Workload Identity Federation
+    # （WIF）で使用する。GitHub の OIDC トークンを短命の Anthropic のトークンに交換するため、API キー
+    # （Secrets）を持たない。コメントと判定は verdict ジョブが GITHUB_TOKEN（github-actions[bot]）の
+    # 名義で付与する。
+    #
+    # 下書きの間はレビューしない。
+    #
+    # 何を行うかは前回の判定（scripts/review/status.sh の verdict・verdict_sha）で決定する:
+    #
+    #   判定が無い                       PR 全体をレビューする
+    #   判定があり、head が変化した      前回の判定の head からの差分を再レビューする
+    #   判定があり、head が同一          何もしない（再オープン・下書きとの往復など）
+    #
+    # いずれの場合も、検査・テスト・ビルドが全て成功した場合のみレビューする（checks）。テストが
+    # 失敗する変更をレビューしても、修正した後に再度レビューすることになるため。成功しなかったものが
+    # あればレビューしない。この場合、以前の判定が Approve であれば、verdict ジョブが標識の無い Request
+    # changes を出して取り下げる（確認していない commit に Approve を残さない）。
+    #
+    # 再レビューでは、差分の内、PR の差分にも含まれる行のみを確認する（ベースブランチを取り込んだ分は
+    # 確認しない）。前回までの指摘が修正されていなければ再度付与する。force push で前回の head が祖先
+    # でなくなっていた場合は PR 全体を確認する（scripts/review/review.py）。
+    #
+    # bot（Dependabot など）の PR は対象外とする。fork からの PR も対象外とする（OIDC トークンが発行
+    # されないため、WIF を使用できない）。
+    #
+    # PR のイベントでは PR の側のこのワークフローが実行される。すなわち、このジョブを変更する PR も、
+    # 変更した後の内容でレビューされる。PR の作成者はこのワークフローとスクリプトを PR の中で書き換え
+    # られるため、この Approve は PR の内容を信頼する根拠とならない。ブランチの保護で必須の承認として
+    # 数えない（docs/development/ci/pr-review.md「安全性」）。
+    #
+    # 必要な設定（Claude Console の WIF・リポジトリ変数・Approve の許可）は
+    # docs/development/ci/pr-review-setup.md。
+    # WIF のリポジトリ変数が設定されていなければ実行しない（初回の設定の前と、fork の中の CI では、自動
+    # レビューを行わない。verdict ジョブも同じ）。
+    if: >-
+      vars.ANTHROPIC_FEDERATION_RULE_ID != '' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # インストールとレビュー（その段の timeout-minutes。30 分）を含める。
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      # GitHub の OIDC トークンの取得に使用する（Anthropic への WIF）。
+      id-token: write
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      verdict_state: ${{ steps.before.outputs.verdict_state }}
+      # 再実行（全てのジョブ）ごとに異なる。成果物の名前と、投稿したコメントの標識に用いる。
+      attempt: ${{ github.run_attempt }}
+    env:
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 取り出すのは PR の head（マージ用のコミットではない）。インラインコメントは head の行番号で
+          # 付与するため、Claude が読み取るファイルの行番号と一致させる（マージ用のコミットでは、ベース
+          # ブランチの変更で行番号がずれる）。再レビューで前回の head との差分を取得するため、履歴ごと
+          # 取得する。Claude はここのファイルを読み取れるため、GITHUB_TOKEN は残さない。
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check required repository variables
+        # 未設定のリポジトリ変数は空文字列として展開される。WIF の値が欠けていると、交換は
+        # 「Authentication failed」としか返さず原因を読み取れないため、先にここで変数の名前を示して
+        # 停止する。
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+        run: |
+          missing=''
+          for name in ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::repository variables are not set:$missing (docs/development/ci/pr-review-setup.md)"
+            exit 1
+          fi
+      - name: Find the previous verdict
+        id: before
+        if: inputs.checks == 'passed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/review/status.sh
+      - name: Decide what to review
+        # mode は review（PR 全体）・rereview（前回の判定からの差分）・resubmit（この head の判定を出し
+        # 直す）・none（何もしない）。テスト・ビルドが成功しなかった場合と、head が進んだ場合は none
+        # （verdict ジョブが checks の結果に従って処理する）。再レビューの base は差分の起点であり、
+        # 前回の head が現在の head の祖先でなければ空（PR 全体を確認する）。
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKS: ${{ inputs.checks }}
+          VERDICT: ${{ steps.before.outputs.verdict }}
+          PREVIOUS_SHA: ${{ steps.before.outputs.verdict_sha }}
+          VERDICT_STATE: ${{ steps.before.outputs.verdict_state }}
+          LATEST_STATE: ${{ steps.before.outputs.latest_state }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$CHECKS" != passed ]; then
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # イベントはテスト・ビルドの間に古くなるため、head と状態を取得し直す。
+          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.head.sha + " " + (if .state != "open" then "closed" elif .draft then "draft" else "open" end)')"
+          if [ "${current%% *}" != "$HEAD_SHA" ]; then
+            echo "::notice::the head of PR #${PR} moved from ${HEAD_SHA} to ${current%% *}; the run for the new head reviews it"
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${current#* }" != open ]; then
+            echo "::notice::PR #${PR} is ${current#* }; not reviewing"
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$VERDICT" != 'true' ]; then
+            echo "mode=review" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$PREVIOUS_SHA" = "$HEAD_SHA" ]; then
+            # 判定の後に取り下げ・「終了しなかった」の Request changes（標識なし）が出ていれば、この head の
+            # 判定を出し直す（判定の無いまま残さない。force push で判定済みの head に戻した場合など）。
+            if [ "$LATEST_STATE" != "$VERDICT_STATE" ]; then
+              echo "::notice::the verdict for ${HEAD_SHA} was replaced by a later review; submitting it again"
+              echo "mode=resubmit" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::notice::nothing changed since the previous verdict (${PREVIOUS_SHA}); not reviewing"
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base=''
+          if git cat-file -e "${PREVIOUS_SHA}^{commit}" 2> /dev/null &&
+              git merge-base --is-ancestor "$PREVIOUS_SHA" "$HEAD_SHA"; then
+            base="$PREVIOUS_SHA"
+            echo "re-reviewing the changes since the previous verdict (${PREVIOUS_SHA})"
+          else
+            echo "::warning::the head of the previous verdict (${PREVIOUS_SHA}) is not an ancestor of the current head (force push?); re-reviewing the whole pull request"
+          fi
+          {
+            echo "mode=rereview"
+            echo "previous=$PREVIOUS_SHA"
+            echo "base=$base"
+          } >> "$GITHUB_OUTPUT"
+      - name: Install the Agent SDK and the plugin
+        # SDK とプラグインは版を固定する（上流で置き場所が変更されると、固定していなければ次の
+        # レビューから失敗するため）。SDK は推移的な依存も含めて scripts/review/requirements.txt で
+        # 固定する。プラグインの固定は submodule（.github/claude-plugins-official）であり、いずれも
+        # Dependabot が更新する。取り出すのはプラグインのディレクトリのみ（scripts/review/plugin.sh）。
+        # いずれもワークスペースの外（RUNNER_TEMP）に配置する（レビューの対象に混入させない）。
+        # Python はランナーのもの（setup ジョブと同様）。3.11 以上であればよい（SDK は 3.10 以上を要求し、
+        # review.py は 3.11 以上を前提とする）。
+        if: steps.plan.outputs.mode == 'review' || steps.plan.outputs.mode == 'rereview'
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/claude-review"
+          python3 -m venv "$dir/venv"
+          "$dir/venv/bin/pip" install --quiet --disable-pip-version-check \
+            -r scripts/review/requirements.txt
+          cp scripts/review/review.py "$dir/"
+          plugin="$(scripts/review/plugin.sh "$dir/plugins")"
+          echo "PLUGIN_DIR=$plugin" >> "$GITHUB_ENV"
+          # 集めたコメントの書き込み先（review.py）。ワークスペースの外に配置する。
+          mkdir -p "$RUNNER_TEMP/review-results"
+          echo "RESULTS_FILE=$RUNNER_TEMP/review-results/results.json" >> "$GITHUB_ENV"
+      - name: Review with the code-review plugin
+        id: review
+        if: steps.plan.outputs.mode == 'review' || steps.plan.outputs.mode == 'rereview'
+        # 上限を設ける（停止しない場合に、待機している次の実行を止め続けないように）。この段が失敗・
+        # 時間切れとなった場合も、集めたコメントは次の段で引き渡し、verdict ジョブが「終了しなかった」と
+        # して Request changes を出す。
+        timeout-minutes: 30
+        env:
+          # WIF。いずれも ID であって秘密ではないため、Variables に配置する。ANTHROPIC_API_KEY は
+          # 渡さない（静的な鍵があると WIF より優先される）。
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          # ルールが 1 つのワークスペースのみを対象とする場合は空でよい。
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PREVIOUS_SHA: ${{ steps.plan.outputs.previous }}
+          REVIEW_BASE: ${{ steps.plan.outputs.base }}
+        # -I（隔離モード）で実行する。ワークスペースや PYTHONPATH のモジュールを読み込まないように
+        # （PR の側で配置されたファイルを SDK の代わりに読み込まない）。
+        run: '"$RUNNER_TEMP/claude-review/venv/bin/python" -I "$RUNNER_TEMP/claude-review/review.py"'
+      - name: Hand over the collected comments
+        # レビューの段が失敗した場合も引き渡す（集めた分は verdict ジョブが投稿する）。
+        if: ${{ !cancelled() && (steps.plan.outputs.mode == 'review' || steps.plan.outputs.mode == 'rereview') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: review-results-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review-results/results.json
+          if-no-files-found: ignore
+          # verdict ジョブのみを後日に再実行できるよう、7 日間保持する。
+          retention-days: 7
+
+  verdict:
+    # review ジョブの成否に関わらず実行する（失敗した場合も判定を出す）。利用者が実行を取り消した場合は
+    # 実行しない（意図して止めた実行に「終了しなかった」の判定を出さないため）。対象の PR は review ジョブと
+    # 同じ。判定の規則は scripts/review/verdict.sh の注釈。
+    needs: review
+    if: >-
+      !cancelled() &&
+      vars.ANTHROPIC_FEDERATION_RULE_ID != '' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # 投稿の段の上限（45 分）に、判定を決定できなかった場合の段の時間を加える。ジョブが時間切れとなると
+    # 以後の段が実行されないため、投稿の段に上限を設けて、その段の時間を残す。
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # コメントと判定の投稿に使用する。Approve には Settings → Actions → General の「Allow GitHub
+      # Actions to create and approve pull requests」が必要である。
+      pull-requests: write
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # スクリプトのみを使用する。マージ用のコミットは、実行までの間のベースブランチの変更で
+          # 作成し直される・失われることがあるため、head を取り出す。
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Receive the collected comments
+        # レビューしなかった場合と、review ジョブが成果物を残さずに失敗した場合は存在しない
+        # （verdict.sh がその場合を扱う）。
+        if: needs.review.outputs.mode == 'review' || needs.review.outputs.mode == 'rereview'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: review-results-${{ needs.review.outputs.attempt }}
+          path: ${{ runner.temp }}/review-results
+      - name: Find the current verdict
+        id: now
+        run: scripts/review/status.sh
+      - name: Post the review and submit the verdict
+        id: post
+        # レート制限の待機（1 回に 60 秒）を含める。時間切れは段の失敗となり、次の段が Request changes を出す。
+        timeout-minutes: 45
+        env:
+          MODE: ${{ needs.review.outputs.mode }}
+          CHECKS: ${{ inputs.checks }}
+          VERDICT_STATE: ${{ needs.review.outputs.verdict_state }}
+          REVIEW_RESULT: ${{ needs.review.result }}
+          REVIEW_ATTEMPT: ${{ needs.review.outputs.attempt }}
+          RESULTS_FILE: ${{ runner.temp }}/review-results/results.json
+          STATE: ${{ steps.now.outputs.state }}
+          LATEST_STATE: ${{ steps.now.outputs.latest_state }}
+        run: scripts/review/verdict.sh
+      - name: Request changes when the verdict could not be decided
+        # 判定の状況の取得（status.sh）や verdict.sh が、GitHub の API の失敗などで判定を決定せずに停止した
+        # 場合は、標識の無い Request changes を出す（以前の Approve を残したまま、判定の無い状態としない）。
+        # verdict.sh が判定を決定して失敗とした場合（decided が true）と、判定を出す場面でない場合（review
+        # ジョブが何もしないと決定した場合。下書き・閉じられた PR・head が進んだ場合など）は出さない。
+        if: >-
+          failure() && steps.post.outputs.decided != 'true' &&
+          (needs.review.outputs.mode != 'none' || inputs.checks == 'failed')
+        run: |
+          # 閉じられた PR と、最新の判定が Approve でない下書きの PR には出さない（verdict.sh と同様。下書きの
+          # PR でも、Approve が残っていれば取り下げる。状態を確認できない場合は出す）。
+          state="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'if .state != "open" then "closed" elif .draft then "draft" else "open" end' || true)"
+          if [ "$state" = draft ]; then
+            # status.sh は判定が無い場合に latest=none と出力する。取得に失敗した場合は空となり、出す。
+            latest="$(scripts/review/status.sh | sed -n 's/.* latest=\([A-Za-z_]*\).*/\1/p' || true)"
+            [ "$latest" = APPROVED ] || [ -z "$latest" ] || state=draft-not-approved
+          fi
+          if [ "$state" = closed ] || [ "$state" = draft-not-approved ]; then
+            echo "::error::the verdict could not be decided; the pull request is ${state%-not-approved}"
+            exit 1
+          fi
+          scripts/review/submit.sh REQUEST_CHANGES \
+            "誤りにより ${HEAD_SHA} の判定を決定できなかったため、承認しません（コードへの指摘ではありません）。Actions のログを確認し、ワークフローを再実行してください。" ||
+            echo "::error::could not submit the Request changes either"
+          echo "::error::the verdict could not be decided; check the log and re-run the workflow"
+          exit 1

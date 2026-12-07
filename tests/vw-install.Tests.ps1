@@ -239,6 +239,55 @@ $hit = Get-ReleaseZip $Release ''
 CheckEq $hit.Url 'https://example.test/dl/min-nano_structure.vlb.zip' 'suffix match yields the url'
 CheckEq $hit.Name 'min-nano_structure' 'name comes off the asset name'
 
+# 版ごとのアセット（docs/development/auto-update/versions.md）。2025 用は
+# `<name>.vlb-vw2025.zip` で並び、**-Vw 2025 のときだけ**選ぶ。2025 のときに 2026 用へ倒さず、
+# 2026 のときに 2025 用を拾わない（拾うと別の版の Plug-Ins へ入る）。
+$ReleaseBoth = @'
+{
+  "assets": [
+    { "name": "min-nano_structure.vlb-vw2025.zip",
+      "browser_download_url": "https://example.test/dl/vw2025.zip" },
+    { "name": "min-nano_structure.vlb.zip",
+      "browser_download_url": "https://example.test/dl/vw2026.zip" }
+  ]
+}
+'@ | ConvertFrom-Json
+$ReleaseOnly2025 = '{ "assets": [ { "name": "min-nano_structure.vlb-vw2025.zip", "browser_download_url": "https://example.test/dl/vw2025.zip" } ] }' | ConvertFrom-Json
+
+T 'Get-ReleaseZip picks the untagged asset for 2026 and never the 2025 one'
+$script:TargetVersion = '2026'
+CheckEq (Get-ReleaseZip $ReleaseBoth '').Url 'https://example.test/dl/vw2026.zip' '2026 -> untagged'
+CheckEq (Get-ReleaseZip $ReleaseOnly2025 '') $null '2026 never picks the 2025 asset'
+
+T 'Get-ReleaseZip picks the version-tagged asset for 2025 and reports the plug-in name'
+$script:TargetVersion = '2025'
+$hit = Get-ReleaseZip $ReleaseBoth ''
+CheckEq $hit.Url 'https://example.test/dl/vw2025.zip' 'suffix match, 2025'
+CheckEq $hit.Name 'min-nano_structure' 'name comes off the versioned asset name'
+CheckEq (Get-ReleaseZip $ReleaseBoth 'min-nano_structure').Url 'https://example.test/dl/vw2025.zip' 'exact match, 2025'
+CheckEq (Get-ReleaseZip $Release '') $null '2025 never falls back to the 2026 asset'
+$script:TargetVersion = '2026'
+
+T 'Test-TargetVersion fills the default Plug-Ins folder from -Vw and rejects a malformed one'
+$savedDir = $script:PluginsDir
+# %APPDATA% は Linux の CI に無いので、この検査の間だけ作業フォルダを指させる。
+$savedAppData = $env:APPDATA
+$env:APPDATA = $Work
+$script:PluginsDir = ''
+$null = Read-Option @('-Vw', '2025')
+CheckEq (Test-TargetVersion) $true '2025 is accepted'
+CheckEq $script:PluginsDir (Join-Path $Work 'Nemetschek\Vectorworks\2025\Plug-Ins') 'default folder follows -Vw'
+$env:APPDATA = $savedAppData
+$script:PluginsDir = 'C:\p'
+CheckEq (Test-TargetVersion) $true 'explicit folder is kept'
+CheckEq $script:PluginsDir 'C:\p' 'explicit folder wins'
+$script:TargetVersion = '20x5'
+CheckEq (Test-TargetVersion) $false 'malformed version is rejected'
+CheckEq ($script:LastError -like '*版が正しくありません*') $true 'the reason is recorded'
+$script:TargetVersion = '2026'
+$script:LastError = ''
+$script:PluginsDir = $savedDir
+
 T 'Get-ReleaseZip returns null when the release carries no distribution zip'
 $noZip = '{ "assets": [ { "name": "notes.txt", "browser_download_url": "https://example.test/n" } ] }' | ConvertFrom-Json
 CheckEq (Get-ReleaseZip $noZip '') $null 'no candidate -> null'

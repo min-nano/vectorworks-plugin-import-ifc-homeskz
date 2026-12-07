@@ -9,11 +9,10 @@
 //
 //	**いつ実行されるか。**
 //	  * メニューコマンド「アップデータを確認」……… UpdateCheckKind::Manual
-//	  * 取り込みコマンド・実機テストに付随して …… UpdateCheckKind::Silent
+//	  * 取り込みコマンドに付随して ……………… UpdateCheckKind::Silent
 //	の入口から呼ばれる。異なるのは**どの場面で利用者へ表示するか**だけで（UpdaterHost.h の
 //	UpdateCheckKind）、更新があるときの流れ——インストールして、要るなら再起動——は同じで
-//	ある。もう 1 つ、MCP の `vw_update` から呼ばれる RemoteDevUpdateWith があり、こちらは
-//	ダイアログを 1 枚も出さずに結末を値で返す（M38）。以前は Vectorworks の起動時
+//	ある。以前は Vectorworks の起動時
 //	（プラグインの読み込み中）に 1 度きり実行していた。
 //
 
@@ -31,8 +30,8 @@ namespace HomeskzIfcImport
 	{
 		// 配布物の名前（＝インストール先のフォルダ名・アセット名）と、利用者に表示する名前。
 		// **この 2 つは別物**——前者はファイル名なので ASCII、後者はプラグインの名前。
-		constexpr const char* kStablePluginName = "min-nano_structure";
-		constexpr const char* kDevPluginName = "min-nano_structureDev";
+		// 配布物の名前はリリースとプレリリースで同じ（プラグインは 1 つ。src/BuildConfig.h）。
+		constexpr const char* kPluginName = "min-nano_structure";
 		constexpr const char* kStableDisplayName = "みんなの構造設計支援";
 
 		// Run the bundled installer for one plug-in via the host. Returns true on
@@ -211,7 +210,7 @@ namespace HomeskzIfcImport
 
 		std::string err;
 		std::string installedShellId;
-		if (Install(host, st.url, kStablePluginName, installedShellId, err))
+		if (Install(host, st.url, kPluginName, installedShellId, err))
 			return FinishInstall(host, std::string(kStableDisplayName) + "を更新しました。",
 								 "build: " + st.latest, runningShellId, installedShellId);
 
@@ -248,6 +247,8 @@ namespace HomeskzIfcImport
 
 		// どのビルドをインストールするか。Manual は選ばせ、Silent は同じブランチのものだけを選ぶ。
 		DevBuild pick;
+		// 選んだのが本番のリリースか（Manual の選択肢の末尾。下記）。
+		bool pickedRelease = false;
 		if (kind != UpdateCheckKind::Manual)
 		{
 			// **取り込みに付随する確認ではブランチ選択を出さない。** ここで選ぶのは「いま
@@ -268,20 +269,42 @@ namespace HomeskzIfcImport
 		}
 		else
 		{
+			// **本番のリリースへ戻る道を末尾に並べる。** 本番と開発版は同じフォルダへ入り、
+			// 開発版の殻はこの流れしか持たないので、ここに無ければ開発版を入れた人は本番へ
+			// 戻れない（PR が閉じてそのプレリリースが消えた後も開発版のまま残る）。取得できない
+			// ときは並べない（開発版の選択はそのまま続けられる）。
+			DevBuild release;
+			{
+				std::string stableOut;
+				if (host.RunScript({"q-stable"}, stableOut))
+				{
+					StableStatus const st = EvaluateStable(stableOut);
+					if (!st.latest.empty() && !st.url.empty() && st.latest != current.commit)
+					{
+						release.commit = st.latest;
+						release.name = std::string(kStableDisplayName) + "（リリース版）";
+						release.url = st.url;
+					}
+				}
+			}
+			std::vector<DevBuild> choices = others;
+			if (!release.url.empty())
+				choices.push_back(release);
+
 			// Nothing to choose between: no prereleases exist, or the only one is
 			// the running build itself. **メニューから明示的に呼ばれている**ので、
 			// 起動時に自動で実行していた頃と違って何も表示せずに終えることはできない。
-			if (others.empty())
+			if (choices.empty())
 			{
 				host.Inform("ほかに選べる開発版ビルドはありません。", CurrentDevLabel(current));
 				return true;
 			}
 
 			// One drop-down listing everything: entry 0 is the installed build,
-			// entries 1.. are the other branches' prereleases.
+			// entries 1.. are the other branches' prereleases, then the release.
 			std::vector<std::string> items;
 			items.push_back(CurrentDevLabel(current) + " ― インストール済み");
-			for (const DevBuild& b : others)
+			for (const DevBuild& b : choices)
 				items.push_back(DevBuildLabel(b) + "  (" + b.commit + ")");
 
 			int const sel = host.PickBuild(items, /*initialSel*/ 0);
@@ -290,7 +313,7 @@ namespace HomeskzIfcImport
 
 			// Map the selection back to a candidate (entry 0 or an out-of-range
 			// value both mean "keep the installed build"). See ResolveDevSelection.
-			int const idx = ResolveDevSelection(static_cast<short>(sel), others.size());
+			int const idx = ResolveDevSelection(static_cast<short>(sel), choices.size());
 			if (idx < 0)
 			{
 				// **選んだ結末は必ず返す。** 「現在のまま」を選んだときに何も表示せずに閉じると、
@@ -300,99 +323,28 @@ namespace HomeskzIfcImport
 				host.Inform("開発版ビルドはそのままです。", CurrentDevLabel(current));
 				return true;
 			}
-			pick = others[static_cast<std::size_t>(idx)];
+			pick = choices[static_cast<std::size_t>(idx)];
+			pickedRelease = !release.url.empty() && static_cast<std::size_t>(idx) == others.size();
 		}
 
 		// A different build was chosen: install it, then offer the restart that
 		// actually loads it (or hot-reload the payload, if only that changed).
 		std::string err;
 		std::string installedShellId;
-		if (Install(host, pick.url, kDevPluginName, installedShellId, err))
+		if (Install(host, pick.url, kPluginName, installedShellId, err))
+		{
+			if (pickedRelease)
+				return FinishInstall(host,
+									 std::string(kStableDisplayName) + "をインストールしました。",
+									 "build: " + pick.commit, runningShellId, installedShellId);
 			return FinishInstall(host, "開発版ビルドをインストールしました。",
 								 "branch: " + DevBuildLabel(pick) + "\ncommit: " + pick.commit,
 								 runningShellId, installedShellId);
+		}
 
 		// **インストールできなかった。** 取り込みへは進ませない（インストールすると答えた人は
 		// 新しいビルドで取り込むつもりでいる）。
 		host.Inform("インストールに失敗しました。", err);
 		return false;
-	}
-
-	// -----------------------------------------------------------------------
-	// MCP の `vw_update` 向け（M38）。意図は UpdaterHost.h の RemoteDevUpdateWith 参照。
-	// **host の Inform / Ask / PickBuild / Restart は呼ばない**——結末はすべて値で返す
-	// （再起動するかは要求した側が決める。src/Extensions/ExtMcpPalette.cpp）。
-	RemoteUpdateResult RemoteDevUpdateWith(IUpdaterHost& host, const std::string& shellBranch,
-										   const std::string& shellCommit,
-										   const std::string& runningShellId,
-										   const std::string& wantedBranch)
-	{
-		RemoteUpdateResult result;
-		std::string out;
-		if (!host.RunScript({"q-dev"}, out))
-		{
-			result.outcome = RemoteUpdateOutcome::CheckFailed;
-			result.message = "アップデータを起動できませんでした。";
-			return result;
-		}
-		const std::string scriptError = ValueOf(out, "error");
-		if (!scriptError.empty())
-		{
-			result.outcome = RemoteUpdateOutcome::CheckFailed;
-			result.message = scriptError;
-			return result;
-		}
-
-		// いまインストールされている版（ディスク上）。**ブランチも sha もディスクから読む**
-		// （UpdaterHost.h）。
-		CurrentDevBuild const current = ResolveCurrentDevBuild(out, shellBranch, shellCommit);
-		result.previous = current.commit;
-		result.branch = wantedBranch.empty() ? current.branch : wantedBranch;
-
-		// そのブランチのビルドが 1 つも無ければ、名指しの誤り（UpdaterHost.h）。いま
-		// インストールされているビルドも数える——それしか無いのは「新しいビルドが無い」である。
-		std::vector<DevBuild> const all = ParseDevBuilds(out);
-		if (FindDevBuildForBranch(all, result.branch) < 0)
-		{
-			result.outcome = RemoteUpdateOutcome::NoSuchBranch;
-			result.message = NoSuchDevBranchMessage(all, result.branch);
-			return result;
-		}
-
-		std::vector<DevBuild> const others = DevSwitchCandidates(out, current.commit);
-		int const idx = FindDevBuildForBranch(others, result.branch);
-		if (idx < 0)
-		{
-			result.outcome = RemoteUpdateOutcome::NoNewBuild;
-			return result;
-		}
-		const DevBuild& pick = others[static_cast<std::size_t>(idx)];
-		result.commit = pick.commit;
-
-		std::string err;
-		std::string installedShellId;
-		if (!Install(host, pick.url, kDevPluginName, installedShellId, err))
-		{
-			result.outcome = RemoteUpdateOutcome::Failed;
-			result.message = err;
-			return result;
-		}
-
-		if (NeedsRestartAfterInstall(runningShellId, installedShellId))
-		{
-			// 殻まで変わった。インストールはされたが、この実行では反映できない。
-			result.outcome = RemoteUpdateOutcome::NeedsRestart;
-			result.message = "殻（プラグインのモジュール）まで変わったため、Vectorworks を"
-							 "再起動するまで新しいビルドは動きません。";
-			return result;
-		}
-		if (!host.DropLoadedPayload())
-		{
-			result.outcome = RemoteUpdateOutcome::Failed;
-			result.message = "本体を降ろせませんでした（いま動いている処理があります）。";
-			return result;
-		}
-		result.outcome = RemoteUpdateOutcome::Installed;
-		return result;
 	}
 } // namespace HomeskzIfcImport

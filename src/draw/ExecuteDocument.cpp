@@ -53,7 +53,7 @@ namespace HomeskzIfcImport::draw
 		DrawCounts counts;
 
 		// **区間計測を空にしてから始める**（開発ビルドだけ。draw/Verify.h）。蓄積したままに
-		// すると、実機テストの 2 周目以降が 1 周目ぶんを抱えた数字になる。
+		// すると、同じ起動中の 2 回目以降の取り込みが 1 回目ぶんを抱えた数字になる。
 #if VW_DRAW_TIMING
 		core::drawTiming().clear();
 #endif
@@ -319,7 +319,7 @@ namespace HomeskzIfcImport::draw
 		// フェーズごとの所要は core/Trace が行頭に付ける経過ミリ秒で読めるが、**その 1 件の
 		// 中の何が重いのか**——生成か・パラメータ名の解決か・`ResetObject` そのものか——は
 		// ここでしか分からない。実描画はローカルの VectorWorks でしか実行されないので、
-		// **実機テスト 1 周で内訳が数字として返る**ことに意味がある
+		// **取り込み 1 回で内訳が数字として診断ログに残る**ことに意味がある
 		// （core/DrawTiming.h「なぜ要るのか」）。
 		//
 		// 行き先は notes（平常でも出る記録）である——異常ではないので diagnostics へ入れると
@@ -341,7 +341,6 @@ namespace HomeskzIfcImport::draw
 		// だけ描画した場合で、そのときイベントはスコープの破棄で捨てられる。
 		counts.undoArmed = undoScope.armed();
 		counts.undoPartial = undoScope.partial();
-		counts.existingLayers = undoScope.existingLayers();
 
 		return counts;
 	}

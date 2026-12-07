@@ -598,7 +598,7 @@ TEST(FramingChainsKeepTheOverallOnASideWithoutAnExteriorLine)
 
 TEST(ColumnChainsPressEveryColumnWithoutWalls)
 {
-	// 柱壁伏図は耐力壁の有無に依らず柱の位置を押さえる（ご要望。M45）: 上に全柱の X、
+	// 柱壁伏図は耐力壁の有無に依らず柱の位置を押さえる（ご要望。M46）: 上に全柱の X、
 	// 右に全柱の Y、その外に全長。どの通りにも乗らない柱（1365, 455）も押さえる。
 	const std::vector<ColumnCommand> columns{
 		makeColumn("1±0_2±0-柱", Vec2{0.0, 0.0}), makeColumn("1±0_2±0-柱", Vec2{1820.0, 0.0}),

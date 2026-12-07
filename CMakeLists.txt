@@ -15,7 +15,7 @@ cmake_minimum_required(VERSION 3.20)
 #                expects on Windows.
 #
 # The plug-in identifiers (target, output name, bundle id, menu category) are
-# documented in README.md ("プラグイン識別子"); this project derives them from the
+# documented in docs/development/identifiers.md; this project derives them from the
 # vectorworks-plugin-native-template it was ported from.
 #
 # Requirements:
@@ -26,6 +26,9 @@ cmake_minimum_required(VERSION 3.20)
 #   Windows:
 #     * Visual Studio 2022 (v143 toolset), x64.
 #     * The Vectorworks 2026 win SDK (folder that CONTAINS "SDKLib").
+#
+# For Vectorworks 2025, pass -DVW_TARGET_VERSION=2025 and point VW_SDK_DIR at the
+# 2025 SDK of the same platform (see VW_TARGET_VERSION below).
 #
 # Point CMake at the SDK folder that CONTAINS "SDKLib" via -DVW_SDK_DIR=/path
 # (or the VW_SDK_DIR environment variable). Example:
@@ -39,6 +42,19 @@ cmake_minimum_required(VERSION 3.20)
 # Default to Apple Silicon. Override with e.g.
 #   -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"  for a universal binary.
 # Guarded to the mac host so these cache variables aren't created on Windows.
+#
+# 対象とする Vectorworks の版（2026 / 2025）。VW_SDK_DIR に渡す SDK の版と揃える。
+# 既定は 2026 で、2025 用は CI の build.yml が -DVW_TARGET_VERSION=2025 と 2025 の SDK で
+# 別にビルドする（docs/development/build.md「Vectorworks 2025 向けのビルド」）。
+# macOS の最小 OS の既定がこの値で決まるので、project() より前に宣言する。
+set(VW_TARGET_VERSION
+	"2026"
+	CACHE STRING "Vectorworks version to build for (must match the SDK in VW_SDK_DIR)")
+set_property(CACHE VW_TARGET_VERSION PROPERTY STRINGS 2026 2025)
+if(NOT VW_TARGET_VERSION MATCHES "^(2025|2026)$")
+	message(FATAL_ERROR "VW_TARGET_VERSION must be '2026' or '2025' (got '${VW_TARGET_VERSION}').")
+endif()
+
 if(CMAKE_HOST_APPLE)
 	if(NOT DEFINED CMAKE_OSX_ARCHITECTURES)
 		set(CMAKE_OSX_ARCHITECTURES
@@ -46,8 +62,15 @@ if(CMAKE_HOST_APPLE)
 			CACHE STRING "Target architectures")
 	endif()
 	if(NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
+		# Vectorworks 2025 は macOS 13 でも動くので、2025 用はそこまで下げる（14.0 のままだと
+		# macOS 13 の Vectorworks 2025 がプラグインを読み込めない）。
+		if(VW_TARGET_VERSION STREQUAL "2025")
+			set(_vw_default_deployment_target "13.0")
+		else()
+			set(_vw_default_deployment_target "14.0")
+		endif()
 		set(CMAKE_OSX_DEPLOYMENT_TARGET
-			"14.0"
+			"${_vw_default_deployment_target}"
 			CACHE STRING "Minimum macOS version")
 	endif()
 endif()
@@ -82,16 +105,19 @@ option(VW_BUILD_TESTS "Build the unit tests" OFF)
 option(VW_ENABLE_COVERAGE "Instrument the tests for code coverage (gcov/llvm-cov)" OFF)
 option(VW_ENABLE_SANITIZERS "Build/run the tests under AddressSanitizer + UBSan" OFF)
 
-# Which plug-in channel(s) to build: "stable", "dev", or "both".
+# Which build kind(s) to build: "stable", "dev", or "both".
 #
-# The stable and dev plug-ins share every source file and differ only by the
-# VW_DEV_BUILD define, yet each build compiles the SDK-heavy translation units,
-# links, (on macOS) code-signs and packages a bundle independently. On any one
-# CI run only ONE channel is ever published — main publishes stable, a pull
-# request publishes dev — so building the other is pure waste. CI therefore
-# passes -DVW_BUILD_CHANNEL to build just the channel it will publish, halving
-# that per-target work. Local builds default to "both" so nothing changes for
-# developers, who may want to load both plug-ins side by side.
+# **There is one plug-in** ("min-nano_structure"): the same name, universal names,
+# UUIDs and bundle id for every build. main publishes a release and a pull request
+# publishes a prerelease, told apart only by the release tag
+# (docs/development/auto-update/channels.md). The two kinds differ only by the
+# VW_DEV_BUILD define, which a prerelease ("dev") build compiles in: the draw-time
+# verification (src/draw/Verify.h) and the dev-build update flow.
+# On any one CI run only ONE kind is ever published, so CI passes
+# -DVW_BUILD_CHANNEL to build just that one. "both" (the local default, and
+# ci-debug's build) compiles both so that each #ifdef VW_DEV_BUILD branch is
+# type-checked; the dev build then goes to the "dev/" folder of the build tree,
+# because both have the same file names.
 set(VW_BUILD_CHANNEL
 	"both"
 	CACHE STRING "Which plug-in channel(s) to build: stable, dev, or both")
@@ -122,25 +148,23 @@ endif()
 # same footing as the updater's SDK-free logic. This library is that code, built
 # once as a single target that both the plug-in and the unit tests link against:
 #
-#   * the plug-in (VW_BUILD_PLUGIN) links it and adds the SDK-dependent draw/
-#     phase (src/draw/) on top;
+#   * the payload (.vwpayload, built with VW_BUILD_PLUGIN) links it and adds the
+#     SDK-dependent draw/ phase (src/draw/) on top;
 #   * the tests (VW_BUILD_TESTS) link it to exercise core/parse WITHOUT the SDK,
 #     which is what lets the SDK-free Linux jobs build it with no SDK present.
 #
 # The dependency direction is enforced by construction: these sources include
 # only core/ and parse/ headers (never PluginPrefix.h / the SDK). The draw/ phase
-# is compiled into the plug-in target instead (it needs the SDK), and the two
+# is compiled into the payload target instead (it needs the SDK), and the two
 # phases meet only through core/Document.h.
 if(VW_BUILD_PLUGIN OR VW_BUILD_TESTS)
 	add_library(
 		MinNanoStructureCore STATIC
-		src/core/Bridge.cpp
 		src/core/Document.cpp
 		src/core/DrawTiming.cpp
-		src/core/FeedbackScratch.cpp
-		src/core/FeedbackSession.cpp
 		src/core/Geometry.cpp
 		src/core/ImportOptions.cpp
+		src/core/ImportSettings.cpp
 		src/core/Json.cpp
 		src/core/Layout.cpp
 		src/core/Progress.cpp
@@ -148,7 +172,6 @@ if(VW_BUILD_PLUGIN OR VW_BUILD_TESTS)
 		src/core/Trace.cpp
 		src/parse/BuildDocument.cpp
 		src/parse/Context.cpp
-		src/parse/Feedback.cpp
 		src/parse/Step.cpp
 		src/parse/Loader.cpp
 		src/parse/Summary.cpp
@@ -331,18 +354,10 @@ if(VW_BUILD_PLUGIN)
 		src/Extensions/ExtMenu.cpp
 		src/Extensions/ExtUpdateMenu.h
 		src/Extensions/ExtUpdateMenu.cpp
-		src/Extensions/ExtMcpMenu.h
-		src/Extensions/ExtMcpMenu.cpp
 		src/Extensions/ExtColumnMark.h
 		src/Extensions/ExtColumnMark.cpp
 		src/Extensions/ExtShearWall.h
-		src/Extensions/ExtShearWall.cpp
-		src/Extensions/ExtMcpPalette.h
-		src/Extensions/ExtMcpPalette.cpp)
-	# **パレットの HTML（`resources/common.vwr/html/`）は
-	# ここに入れない。** `.vwr` の文字列（メニュー名）と同じく殻へコンパイルされるものでは
-	# なく、パレットを開くときに読まれる。起動時に読み込まれた `.vwr` が入れ替えに追随するかは実機未確認だが、
-	# 追随しなくても古い見た目のまま動くだけで、入れると HTML を直すたびに再起動を強いる。
+		src/Extensions/ExtShearWall.cpp)
 	# **同梱スクリプト（`scripts/vw-*.sh` / `.ps1`）はここに入れない。** どれも殻へ
 	# コンパイルされるものではなく、**呼ぶたびにパスからディスクを読む**（更新は
 	# `src/Updater.cpp` がその場でプロセスを起こす）。置き換えれば次の呼び出しから新しいほうが走るので、
@@ -384,20 +399,14 @@ if(VW_BUILD_PLUGIN)
 	#
 	# ここは SDK 非依存ライブラリ（MinNanoStructureCore）を**リンクしない**。殻は core/ も parse/
 	# も呼ばないので、リンクしてしまうと「殻に入ってよいもの」の境界が曖昧になる。
-	#
-	# MCP ブリッジのパレットの登録と、それが頼まれる更新・再起動（M38）も殻に入る——
-	# 入れ替えは殻でしか起きず（本体は自分をアンロードできない）、パレットの登録は
-	# Vectorworks に番地を保持されるため（Extensions/ExtMcpPalette.h）。
 	set(VW_SHELL_SOURCES
 		src/ModuleMain.cpp
 		src/PayloadHost.cpp
 		src/PayloadSession.cpp
 		src/Extensions/ExtMenu.cpp
 		src/Extensions/ExtUpdateMenu.cpp
-		src/Extensions/ExtMcpMenu.cpp
 		src/Extensions/ExtColumnMark.cpp
 		src/Extensions/ExtShearWall.cpp
-		src/Extensions/ExtMcpPalette.cpp
 		src/Updater.cpp
 		src/UpdaterFlow.cpp)
 
@@ -409,9 +418,7 @@ if(VW_BUILD_PLUGIN)
 		src/payload/PayloadMain.cpp
 		src/draw/ImportCommand.cpp
 		src/draw/ImportRun.cpp
-		src/draw/Feedback.cpp
 		src/draw/HostServices.cpp
-		src/draw/McpBridge.cpp
 		src/draw/ColumnMarkPio.cpp
 		src/draw/ShearWallPio.cpp
 		src/draw/DrawUtil.cpp
@@ -481,15 +488,19 @@ if(VW_BUILD_PLUGIN)
 		# RELEASE_BLD: link against the Release SDK. VW_BUILD_VERSION/VW_BUILD_BRANCH:
 		# build stamp (commit + branch), shown in the dev build picker and the
 		# diagnostics log. VW_SHELL_ID: **本体だけの更新で済むかを決める鍵**
-		# （src/UpdaterParse.h）。
+		# （src/UpdaterParse.h）。VW_TARGET_VERSION: 対象とする Vectorworks の版（2026 /
+		# 2025）。版で SDK の API が違う箇所は `#if VW_TARGET_VERSION >= 2026` で分ける。
 		#
 		# **ビルドのたびに変わる値をここへ追加しないこと**（時刻など）。この定義は殻と本体の
 		# 全 TU に適用されるので、configure ごとに変わる値を入れるとコンパイラキャッシュ
 		# （ccache）が毎回すべてヒットしなくなり、CI が全体を再ビルドすることになる。
 		target_compile_definitions(
 			${target}
-			PRIVATE RELEASE_BLD=1 "VW_BUILD_VERSION=\"${VW_BUILD_VERSION}\""
-					"VW_BUILD_BRANCH=\"${VW_BUILD_BRANCH}\"" "VW_SHELL_ID=\"${VW_SHELL_ID}\"")
+			PRIVATE RELEASE_BLD=1
+					"VW_BUILD_VERSION=\"${VW_BUILD_VERSION}\""
+					"VW_BUILD_BRANCH=\"${VW_BUILD_BRANCH}\""
+					"VW_SHELL_ID=\"${VW_SHELL_ID}\""
+					"VW_TARGET_VERSION=${VW_TARGET_VERSION}")
 
 		if(APPLE)
 			# Build the sources as Objective-C++ (see note on project() above). Set
@@ -559,14 +570,16 @@ if(VW_BUILD_PLUGIN)
 		endif()
 	endfunction()
 
-	# add_vw_plugin(<target> <output-name> <bundle-id> <channel> [DEV])
+	# add_vw_plugin(<target> <output-name> <bundle-id> <channel> [DEV] [OUTPUT_DIR <dir>])
 	#
 	# Defines one loadable plug-in ("<output-name>.vwlibrary" bundle on macOS,
-	# "<output-name>.vlb" module on Windows). The same sources build both the stable
-	# and dev plug-ins; passing DEV compiles them with VW_DEV_BUILD so the plug-in
-	# takes on its dev identity (see src/BuildConfig.h). Each plug-in packages its
-	# own "<output-name>.vwr" resource, whose base name must match the identifier
-	# returned by DefaultPluginVWRIdentifier().
+	# "<output-name>.vlb" module on Windows). The same sources and the same identity
+	# build both kinds; passing DEV compiles them with VW_DEV_BUILD (the prerelease
+	# build's extra features, not a different identity. src/BuildConfig.h). The
+	# plug-in packages "<output-name>.vwr", whose base name must match the identifier
+	# returned by DefaultPluginVWRIdentifier(). OUTPUT_DIR puts the module and its
+	# side files in another folder (the dev build of a "both" build, whose file names
+	# are the same as the stable build's).
 	function(
 		add_vw_plugin
 		target
@@ -576,9 +589,19 @@ if(VW_BUILD_PLUGIN)
 		cmake_parse_arguments(
 			ARG
 			"DEV"
-			""
+			"OUTPUT_DIR"
 			""
 			${ARGN})
+
+		# **dev の殻は同じソースでも別の殻とする。** VW_DEV_BUILD で更新の流れなどが変わるので、
+		# stable と dev を入れ替えたときは再起動が要る。両者は同じフォルダへ入るので、殻の ID が
+		# 同じだと本体だけを入れ替えて済ませてしまう（src/UpdaterParse.h の
+		# NeedsRestartAfterInstall）。この関数の中の VW_SHELL_ID（コンパイル定義・Info.plist・
+		# 控えのファイル）は全てこの値になるので、それらを作る前（vw_apply_sdk_module の前）に決める。
+		if(ARG_DEV)
+			string(SHA256 vw_dev_shell_digest "${VW_SHELL_ID}:dev")
+			string(SUBSTRING "${vw_dev_shell_digest}" 0 12 VW_SHELL_ID)
+		endif()
 
 		# --- 殻 ------------------------------------------------------------------
 		# MODULE: a plug-in loaded at run time, not linked against. On macOS this
@@ -611,6 +634,16 @@ if(VW_BUILD_PLUGIN)
 					   BUNDLE FALSE
 					   PREFIX ""
 					   SUFFIX ".vwpayload")
+		if(ARG_OUTPUT_DIR)
+			# 殻と本体の両方を OUTPUT_DIR へ（Windows のインポートライブラリも、stable の
+			# ものと同じ名前なので同じく移す）。$<1:…> は複数構成のジェネレータ（Visual
+			# Studio）が構成ごとのフォルダを足さないようにするため。
+			set_target_properties(
+				${target} ${payload_target}
+				PROPERTIES LIBRARY_OUTPUT_DIRECTORY "$<1:${ARG_OUTPUT_DIR}>"
+						   RUNTIME_OUTPUT_DIRECTORY "$<1:${ARG_OUTPUT_DIR}>"
+						   ARCHIVE_OUTPUT_DIRECTORY "$<1:${ARG_OUTPUT_DIR}>")
+		endif()
 		vw_apply_sdk_module(${payload_target} ${VW_PAYLOAD_SOURCES})
 
 		# The SDK-free Phase-1 code (core/ + parse/). **殻はこれをリンクしない**——
@@ -629,11 +662,12 @@ if(VW_BUILD_PLUGIN)
 			# Fill in a per-target Info.plist from the shared template. The channel
 			# placeholder is deliberately NOT called VW_BUILD_CHANNEL: that name is
 			# the cache option above, whose domain includes "both", while the plist
-			# records the single channel THIS target belongs to ("stable"/"dev").
+			# records the single build kind THIS target is ("stable"/"dev").
 			set(VW_BUNDLE_NAME "${output_name}")
 			set(VW_BUNDLE_ID "${bundle_id}")
 			set(VW_PLUGIN_CHANNEL "${channel}")
-			# VW_BUILD_BRANCH / VW_BUILD_VERSION / VW_SHELL_ID come from the parent scope.
+			# VW_BUILD_BRANCH / VW_BUILD_VERSION come from the parent scope (VW_SHELL_ID is
+			# this function's: the dev value above for a dev build).
 			set(plist "${CMAKE_CURRENT_BINARY_DIR}/${target}-Info.plist")
 			configure_file("${CMAKE_CURRENT_SOURCE_DIR}/src/Module-Info.plist.in" "${plist}" @ONLY)
 
@@ -653,11 +687,6 @@ if(VW_BUILD_PLUGIN)
 		# mode, writes a no-compression zip. On macOS it goes inside the bundle at
 		# Contents/Resources; on Windows it sits next to the .vlb module.
 		set(vwr_src "${CMAKE_CURRENT_SOURCE_DIR}/resources/${output_name}.vwr")
-		# **安定版と開発版に共通の中身は `resources/common.vwr` に 1 つだけ置き**、包む前に
-		# 作業用のコピーへ重ねる（MCP ブリッジのパレットの HTML。Extensions/ExtMcpPalette.h）。
-		# 同じ HTML を 2 つの `.vwr` へ重複して書くと、片方だけ直す誤りが必ず起きる。
-		set(vwr_common "${CMAKE_CURRENT_SOURCE_DIR}/resources/common.vwr")
-		set(vwr_stage "${CMAKE_CURRENT_BINARY_DIR}/vwr-stage/${output_name}.vwr")
 		if(EXISTS "${VW_BUILDVWR}")
 			if(APPLE)
 				add_custom_command(
@@ -665,11 +694,8 @@ if(VW_BUILD_PLUGIN)
 					POST_BUILD
 					COMMAND "${CMAKE_COMMAND}" -E make_directory
 							"$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Resources"
-					COMMAND "${CMAKE_COMMAND}" -E remove_directory "${vwr_stage}"
-					COMMAND "${CMAKE_COMMAND}" -E copy_directory "${vwr_src}" "${vwr_stage}"
-					COMMAND "${CMAKE_COMMAND}" -E copy_directory "${vwr_common}" "${vwr_stage}"
 					COMMAND
-						"${CMAKE_COMMAND}" -E env "VWR_INPUT=${vwr_stage}"
+						"${CMAKE_COMMAND}" -E env "VWR_INPUT=${vwr_src}"
 						"VWR_OUTPUT=$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Resources/${output_name}.vwr"
 						"VWR_MODE=Release" "${VW_BUILDVWR}"
 					VERBATIM
@@ -678,11 +704,8 @@ if(VW_BUILD_PLUGIN)
 				add_custom_command(
 					TARGET ${target}
 					POST_BUILD
-					COMMAND "${CMAKE_COMMAND}" -E remove_directory "${vwr_stage}"
-					COMMAND "${CMAKE_COMMAND}" -E copy_directory "${vwr_src}" "${vwr_stage}"
-					COMMAND "${CMAKE_COMMAND}" -E copy_directory "${vwr_common}" "${vwr_stage}"
 					COMMAND
-						"${CMAKE_COMMAND}" -E env "VWR_INPUT=${vwr_stage}"
+						"${CMAKE_COMMAND}" -E env "VWR_INPUT=${vwr_src}"
 						"VWR_OUTPUT=$<TARGET_FILE_DIR:${target}>/${output_name}.vwr"
 						"VWR_MODE=Release" "VWR_7ZCMD=${VW_BUILDVWR_7Z}" "${VW_BUILDVWR}"
 					VERBATIM
@@ -694,7 +717,7 @@ if(VW_BUILD_PLUGIN)
 		# See src/Updater.cpp. macOS reads Contents/Resources/<name>.sh from inside
 		# the bundle; Windows reads <name>.ps1 from next to the .vlb.
 		#
-		#   vw-update    自動アップデート（殻が入口から走らせる。MCP の vw_update も同じ）
+		#   vw-update    自動アップデート（殻が入口から走らせる）
 		#   vw-token     トークンの在り処。**vw-update が source する**ので、片方だけ配ると
 		#                認証が無効になる（認証なしのまま続くが、1 時間 60 回の制限に達する。
 		#                scripts/vw-token.sh の冒頭。M27）
@@ -716,19 +739,19 @@ if(VW_BUILD_PLUGIN)
 			# "<name>.commit" file next to the module. The updater reads it to tell
 			# which build is installed (the mac side reads VWBuildCommit from the
 			# plist instead). Written at configure time from the parent-scope stamp.
-			set(commit_file "${CMAKE_CURRENT_BINARY_DIR}/${output_name}.commit")
+			set(commit_file "${CMAKE_CURRENT_BINARY_DIR}/${target}.commit")
 			file(WRITE "${commit_file}" "${VW_BUILD_VERSION}\n")
 			# ブランチも同じやり方で控える（mac 側は Info.plist の VWBuildBranch）。
 			# **別のブランチのビルドへ乗り換えたことを覚えている唯一の場所**で、殻に
 			# コンパイルされた VW_BUILD_BRANCH は本体だけを入れ替えたあと前のブランチを
 			# 名乗ったままになる（src/UpdaterParse.h の ResolveCurrentDevBuild と、
 			# scripts/vw-update.ps1 の Get-InstalledBranch）。
-			set(branch_file "${CMAKE_CURRENT_BINARY_DIR}/${output_name}.branch")
+			set(branch_file "${CMAKE_CURRENT_BINARY_DIR}/${target}.branch")
 			file(WRITE "${branch_file}" "${VW_BUILD_BRANCH}\n")
 			# 殻の ID も同じやり方で控える。**「本体だけ入れ替えれば済むか」をアップデータが
 			# 判断する材料**で、mac 側は Info.plist の VWShellId から読む
 			# （scripts/vw-update.ps1 の Get-InstalledShellId と対）。
-			set(shell_id_file "${CMAKE_CURRENT_BINARY_DIR}/${output_name}.shell-id")
+			set(shell_id_file "${CMAKE_CURRENT_BINARY_DIR}/${target}.shell-id")
 			file(WRITE "${shell_id_file}" "${VW_SHELL_ID}\n")
 			add_custom_command(
 				TARGET ${target}
@@ -751,10 +774,10 @@ if(VW_BUILD_PLUGIN)
 		endif()
 	endfunction()
 
-	# Stable plug-in (from main) and dev plug-in (from feature/PR branches). Both
-	# can be installed and loaded at the same time. VW_BUILD_CHANNEL selects which
-	# to build; CI narrows this to the single channel it will publish (see the
-	# option's definition above), while a local "both" builds the pair.
+	# The release build (from main) and the prerelease build (from pull requests) of
+	# the one plug-in. VW_BUILD_CHANNEL selects which to build; CI narrows this to the
+	# single kind it will publish (see the option's definition above), while a local
+	# "both" builds the pair, the dev one in "dev/".
 	if(NOT VW_BUILD_CHANNEL MATCHES "^(stable|dev|both)$")
 		message(FATAL_ERROR "VW_BUILD_CHANNEL must be 'stable', 'dev' or 'both' "
 							"(got '${VW_BUILD_CHANNEL}').")
@@ -764,12 +787,18 @@ if(VW_BUILD_PLUGIN)
 		add_vw_plugin(MinNanoStructure "min-nano_structure" "io.github.min-nano.structure" "stable")
 	endif()
 	if(VW_BUILD_CHANNEL STREQUAL "dev" OR VW_BUILD_CHANNEL STREQUAL "both")
+		set(_vw_dev_output_dir "")
+		if(VW_BUILD_CHANNEL STREQUAL "both")
+			set(_vw_dev_output_dir "${CMAKE_CURRENT_BINARY_DIR}/dev")
+		endif()
 		add_vw_plugin(
 			MinNanoStructureDev
-			"min-nano_structureDev"
-			"io.github.min-nano.structure-dev"
+			"min-nano_structure"
+			"io.github.min-nano.structure"
 			"dev"
-			DEV)
+			DEV
+			OUTPUT_DIR
+			"${_vw_dev_output_dir}")
 	endif()
 
 endif() # VW_BUILD_PLUGIN

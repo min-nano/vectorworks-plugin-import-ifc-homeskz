@@ -1,17 +1,20 @@
 <#
     vw-update.ps1 — download the latest CI build of the min-nano_structure Vectorworks
-    plug-in and install it into your Vectorworks 2026 Plug-Ins folder (Windows).
+    plug-in and install it into your Vectorworks Plug-Ins folder (Windows; 2026, or
+    2025 with VW_TARGET_VERSION=2025 — see "Overridable via environment" below).
 
     This is the Windows counterpart of scripts/vw-update.sh. On Windows a
     Vectorworks plug-in module is a "<name>.vlb" file (a DLL) with a sibling
     "<name>.vwr" resource, so this script installs those flat files rather than a
     macOS ".vwlibrary" bundle.
 
-    Two channels, two separately-named plug-ins that can be installed at once:
+    One plug-in ("min-nano_structure.vlb"), two kinds of build that replace each
+    other (docs/development/auto-update/channels.md):
 
-      stable  -> "min-nano_structure.vlb"     from the rolling "stable" release (main).
-      dev     -> "min-nano_structureDev.vlb"  from a per-branch "dev-<branch>" prerelease;
-                 you pick which branch's build to install.
+      stable  -> the latest release (GitHub's "latest": the newest build of main,
+                 tagged 0.0.0-<sha>).
+      dev     -> a pull request's prerelease (tagged dev-<slug>-<PR>-<sha>); you pick
+                 which branch's newest build to install.
 
     The plug-in itself drives its own updates by invoking this same script (it is
     installed next to the .vlb, see src/Updater.cpp). The plug-in shows all of its
@@ -28,9 +31,6 @@
       do-install <url> <name>   Download+install "<name>.vlb"; print
                                 [installed-shell=<id>] then "ok", or
                                 error=<message>. No dialogs.
-      q-pr-state <branch>...    For each branch, whether it still has an open PR:
-                                "pr-state<TAB><open|closed|none|error><TAB><branch>"
-                                (same contract as vw-update.sh). No dialogs.
 
     The interactive stable/dev modes are the manual, run-from-a-terminal fallback
     and prompt on the console. Like the macOS ones they always ask for a restart,
@@ -54,7 +54,6 @@
       powershell -ExecutionPolicy Bypass -File vw-update.ps1 q-stable                 # (used by the plug-in)
       powershell -ExecutionPolicy Bypass -File vw-update.ps1 q-dev                    # (used by the plug-in)
       powershell -ExecutionPolicy Bypass -File vw-update.ps1 do-install <url> <name>  # (used by the plug-in)
-      powershell -ExecutionPolicy Bypass -File vw-update.ps1 q-pr-state <branch>...   # (used by the plug-in)
 
     Requirements: Windows PowerShell 5.1+ (ships with Windows) or PowerShell 7.
     Uses only built-in cmdlets (Invoke-RestMethod / Invoke-WebRequest /
@@ -63,9 +62,12 @@
     finds one (env / saved token / `gh`), to lift the API rate limit.
 
     Overridable via environment:
-      VW_REPO         owner/repo             (default below)
-      VW_PLUGINS_DIR  Vectorworks Plug-Ins   (default: user folder for VW 2026;
-                      the plug-in always passes the folder it actually loaded from)
+      VW_REPO            owner/repo             (default below)
+      VW_TARGET_VERSION  Vectorworks の版（2026 / 2025。既定 2026）。どの版向けのアセットを
+                         選ぶかと、VW_PLUGINS_DIR の既定を決める。プラグインは自分が
+                         ビルドされた版を必ず渡す（src/Updater.cpp）
+      VW_PLUGINS_DIR     Vectorworks Plug-Ins   (default: user folder for VW_TARGET_VERSION;
+                         the plug-in always passes the folder it actually loaded from)
 #>
 
 #requires -version 5
@@ -78,11 +80,24 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } c
 
 $VW_REPO = if ($env:VW_REPO) { $env:VW_REPO } else { 'min-nano/vectorworks-plugin-import-ifc-homeskz' }
 $VW_API  = "https://api.github.com/repos/$VW_REPO"
-$VW_PLUGINS_DIR = if ($env:VW_PLUGINS_DIR) { $env:VW_PLUGINS_DIR } else { Join-Path $env:APPDATA 'Nemetschek\Vectorworks\2026\Plug-Ins' }
+
+# **アセットの名前に版の印を持たない版。** リリースの `<name>.vlb.zip` はこの版向けで、
+# 版の印を持たない名前しか知らない**この仕組みより前のアップデータ**（すべて 2026 用）が
+# 取りに来るのもこれ（Get-PluginZipUrl）。
+$VW_UNTAGGED_VERSION = '2026'
+
+# 対象の Vectorworks の版。プラグイン（殻）が自分にコンパイルされた版（CMake の
+# VW_TARGET_VERSION）を環境変数で渡す。渡されない——手で実行した、またはこの仕組みより
+# 前の殻が新しいこのスクリプトを呼んだ——ときは、版の印を持たない版（従来どおりの動き）。
+# 4 桁の数字でなければ同じく既定へ倒す（アセット名に埋め込むので、任意の文字列は通さない）。
+$VW_TARGET_VERSION = if ($env:VW_TARGET_VERSION -match '^20[0-9]{2}$') { $env:VW_TARGET_VERSION } else { $VW_UNTAGGED_VERSION }
+
+$VW_PLUGINS_DIR = if ($env:VW_PLUGINS_DIR) { $env:VW_PLUGINS_DIR } else { Join-Path $env:APPDATA "Nemetschek\Vectorworks\$VW_TARGET_VERSION\Plug-Ins" }
 
 # 配布 zip のアセット名の末尾。アセット名全体を固定せず末尾でも選べるように
 # してあるのは、**将来アセット名（プラグイン名）が変わっても、インストール済みの古い
 # このスクリプトが「見つかりません」で止まらない**ようにするため（Get-PluginZipUrl）。
+# 版の印を持たない版（$VW_UNTAGGED_VERSION）のアセットの末尾である。
 $VW_ZIP_SUFFIX = '.vlb.zip'
 # 配置を委ねる先（ダウンロードした zip の直下にある）。冒頭のコメント参照。
 $VW_INSTALLER = 'vw-install.ps1'
@@ -141,7 +156,8 @@ function Get-ResponseHeader($response, [string] $name) {
 
 # Get-ApiFailureReason: 例外を 1 行の日本語にする。**API 制限だけは別扱い**——いつ戻るかと
 # 「認証の有無で上限が違う」ことまで言えば、待てばよいのか設定が要るのかが分かる。
-# 「取得できませんでした」だけで終わらせないのは、MCP の vw_update が無人で回るから（M27）。
+# 「取得できませんでした」だけで終わらせないのは、プラグインが利用者へ見せられるのが返す
+# 1 行だけだから（M27）。
 function Get-ApiFailureReason($err, [string] $token) {
     $response = $null
     try { $response = $err.Exception.Response } catch { }
@@ -208,18 +224,47 @@ function Get-AssetUrl($release, [string] $want) {
     return $null
 }
 
-# 配布 zip の URL。**名前が完全一致しなければ、末尾が $VW_ZIP_SUFFIX のアセットで選び
-# 直す。** このスクリプトはインストール済みの（＝古い）ものが走るので、アセット名を
-# 固定すると名前が変わった瞬間にアップデートの経路そのものが途切れる（利用者は
-# 手動でダウンロードするしかなくなる）。1 つのリリースが持つ配布 zip はそのチャンネルの 1 つだけ
-# なので、末尾での照合で取り違えは起きない。
-function Get-PluginZipUrl($release, [string] $name) {
-    $url = Get-AssetUrl $release ($name + $VW_ZIP_SUFFIX)
+# 版の印を持つアセットの末尾（`<name>.vlb-vw2025.zip` の `.vlb-vw2025.zip`）。**末尾が
+# $VW_ZIP_SUFFIX にならない形にしてある**のが要点——この仕組みより前のアップデータは
+# 「末尾が .vlb.zip のもの」へ選び直すので、`-vw2025.vlb.zip` のような名前にすると、2026 用の
+# アセットが見つからなかったときに 2025 用を拾いうる。
+function Get-VersionedZipSuffix {
+    return ".vlb-vw$VW_TARGET_VERSION.zip"
+}
+
+# 名前が完全一致するアセット、無ければ末尾が $suffix のアセットの URL。どちらも無ければ $null。
+function Find-ZipUrl($release, [string] $name, [string] $suffix) {
+    $url = Get-AssetUrl $release ($name + $suffix)
     if ($url) { return $url }
     foreach ($a in $release.assets) {
-        if ($a.name -and $a.name.EndsWith($VW_ZIP_SUFFIX)) { return $a.browser_download_url }
+        if ($a.name -and $a.name.EndsWith($suffix)) { return $a.browser_download_url }
     }
     return $null
+}
+
+# 配布 zip の URL（このスクリプトが受け持つ版 $VW_TARGET_VERSION 向けのもの）。
+#
+# 1 つのリリースは、版の印を持たない `<name>.vlb.zip`（$VW_UNTAGGED_VERSION 向け）と、版の
+# 印を持つ `<name>.vlb-vw<版>.zip`（それ以外の版向け）を並べて持つ。選ぶ順は:
+#
+#   1. 自分の版の印を持つアセット（名前の完全一致 → 末尾 Get-VersionedZipSuffix）。
+#   2. **自分が $VW_UNTAGGED_VERSION のときだけ**、版の印を持たないアセット（完全一致 →
+#      末尾 $VW_ZIP_SUFFIX）。
+#
+# **ほかの版は 2 へ進まない。** 進むと、その版向けのアセットが無いリリース（この仕組みより
+# 前のもの・ビルドが失敗したもの）で 2026 用を拾い、別の版の Plug-Ins へ入れてしまう。
+# 見つからなければ $null を返し、呼び出し側は「この版向けのビルドが無い」と扱う。
+#
+# 末尾での照合を残すのは、**名前が完全一致しなくても選び直す**ため。このスクリプトは
+# インストール済みの（＝古い）ものが走るので、アセット名を固定すると名前（プラグイン名）が
+# 変わった瞬間にアップデートの経路そのものが途切れる（利用者は手動でダウンロードするしか
+# なくなる）。1 つのリリースが持つ配布 zip は版ごとに 1 つだけで、版ごとの末尾が
+# 互いに他方の末尾にならない（Get-VersionedZipSuffix の注記）ので、取り違えは起きない。
+function Get-PluginZipUrl($release, [string] $name) {
+    $url = Find-ZipUrl -release $release -name $name -suffix (Get-VersionedZipSuffix)
+    if ($url) { return $url }
+    if ($VW_TARGET_VERSION -ne $VW_UNTAGGED_VERSION) { return $null }
+    return (Find-ZipUrl -release $release -name $name -suffix $VW_ZIP_SUFFIX)
 }
 
 # Get-PluginDir: そのプラグインが持つフォルダ（<Plug-Ins>\<name>\）。**インストーラと
@@ -418,13 +463,73 @@ function Get-ReleaseBranch($rel) {
     return ''
 }
 
+# Get-DevBuildList: 開発版ビルド（タグが dev- で始まるプレリリース）を、**ブランチごとに最新の
+# 1 つだけ**、自分の版向けの配布 zip のあるもの（Get-PluginZipUrl）に限って返す（macOS 側の
+# scripts/vw-update.sh の dev_builds と同じ）。タグはビルドごとに新しく付く
+# （dev-<slug>-<PR 番号>-<短い sha>）ので、1 つのブランチに push の数だけプレリリースが並ぶ。
+# GitHub の一覧は新しいものから返るので、ブランチごとに最初に現れたものが最新である。
+# ブランチはリリース本文の branch= で見分け、無ければ表示名（"Dev: <branch> (<sha>)"）から
+# 取り出す。
+function Get-DevBuildList($rels) {
+    $seen = @{}
+    $builds = @()
+    foreach ($rel in $rels) {
+        # scripts/dev-tag.sh の形だけを開発版ビルドとする（以前の転がりタグ dev-<branch> は、
+        # 別の名前の開発版プラグイン min-nano_structureDev を配っていたので入れない）。
+        if ($rel.tag_name -cnotmatch '^dev-(.*-)?[0-9]+-[0-9a-f]{7}$') { continue }
+        $url = Get-PluginZipUrl $rel 'min-nano_structure'
+        if (-not $url) { continue }
+        $name = if ($rel.name) { $rel.name } else { $rel.tag_name }
+        $branch = Get-ReleaseBranch $rel
+        $key = $branch
+        if (-not $key -and $name -match '^Dev: (.*) \([0-9a-f]*\)$') { $key = $Matches[1] }
+        if (-not $key) { $key = $rel.tag_name }
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+        $builds += [pscustomobject]@{
+            Name   = $name
+            Commit = Get-Short $rel.target_commitish
+            Url    = $url
+            Branch = $branch
+        }
+    }
+    return , $builds
+}
+
+# Get-ReleaseList: リリースの一覧を**全ページ**返す（macOS 側の scripts/vw-update.sh の
+# dev_build_list と同じ）。1 ページ（100 件）で止めると、main への push ごとのリリースと PR への
+# push ごとのプレリリースが増えて、古いブランチのビルドが一覧から落ちる。上限は
+# 10 ページ（API の回数を限る）。最初のページが取れなければ Invoke-GH の例外をそのまま投げ、
+# 2 ページ目以降が取れなければそこまでを返す。
+function Get-ReleaseList {
+    $pages = 10
+    $all = @()
+    for ($page = 1; $page -le $pages; $page++) {
+        try { $rels = @(Invoke-GH "releases?per_page=100&page=$page") }
+        catch {
+            if ($page -eq 1) { throw }
+            break
+        }
+        $all += $rels
+        # 100 件に満たないページが最後のページ。
+        if ($rels.Count -lt 100) { break }
+    }
+    return , $all
+}
+
 function Invoke-QStable {
-    try { $rel = Invoke-GH 'releases/tags/stable' }
-    catch { Write-Output ('error=' + (Get-ApiError 'stable リリースを取得できませんでした。')); return }
+    try { $rel = Invoke-GH 'releases/latest' }
+    catch { Write-Output ('error=' + (Get-ApiError '最新のリリースを取得できませんでした。')); return }
 
     $latestFull = $rel.target_commitish
     $url = Get-PluginZipUrl $rel 'min-nano_structure'
-    if (-not $latestFull -or -not $url) { Write-Output 'error=stable リリースの情報が不完全です。'; return }
+    if (-not $latestFull) { Write-Output 'error=最新のリリースの情報が不完全です。'; return }
+    # 自分の版向けのアセットが無い（2025 用を載せる前のリリースなど）。別の版のものは
+    # 選ばない（Get-PluginZipUrl）ので、ここで止めて理由を伝える。
+    if (-not $url) {
+        Write-Output "error=最新のリリースに Vectorworks $VW_TARGET_VERSION 向けのビルドがありません。"
+        return
+    }
 
     Write-Output ("installed=" + (Get-InstalledCommit 'min-nano_structure'))
     Write-Output ("latest=" + (Get-Short $latestFull))
@@ -432,48 +537,14 @@ function Invoke-QStable {
 }
 
 function Invoke-QDev {
-    try { $rels = Invoke-GH 'releases?per_page=100' }
+    try { $rels = Get-ReleaseList }
     catch { Write-Output ('error=' + (Get-ApiError 'リリース一覧を取得できませんでした。')); return }
 
-    Write-Output ("installed=" + (Get-InstalledCommit 'min-nano_structureDev'))
-    Write-Output ("installed-branch=" + (Get-InstalledBranch 'min-nano_structureDev'))
+    Write-Output ("installed=" + (Get-InstalledCommit 'min-nano_structure'))
+    Write-Output ("installed-branch=" + (Get-InstalledBranch 'min-nano_structure'))
 
-    foreach ($rel in $rels) {
-        if ($rel.tag_name -like 'dev-*') {
-            $url = Get-PluginZipUrl $rel 'min-nano_structureDev'
-            if ($url) {
-                $name = if ($rel.name) { $rel.name } else { $rel.tag_name }
-                # Only list builds that actually have a downloadable asset.
-                Write-Output ("build`t" + (Get-Short $rel.target_commitish) + "`t" + $name + "`t" +
-                              $url + "`t" + (Get-ReleaseBranch $rel))
-            }
-        }
-    }
-}
-
-# q-pr-state <branch>...: ブランチごとに、PR が開いているかを 1 行で答える（macOS 側の
-# scripts/vw-update.sh の q_pr_state と同じ形）。
-#   pr-state<TAB><open|closed|none|error><TAB><branch>
-# **プラグインは closed のものだけを片付ける**（src/core/FeedbackScratch.h）。迷ったら
-# error へ倒す——消さない側である。
-function Invoke-QPrState([string[]] $branches) {
-    $owner = ($VW_REPO -split '/')[0]
-    foreach ($branch in $branches) {
-        if (-not $branch) { continue }
-        $head = [uri]::EscapeDataString("${owner}:$branch")
-        try { $prs = Invoke-GH "pulls?state=all&per_page=100&head=$head" }
-        catch { Write-Output ("pr-state`terror`t" + $branch); continue }
-        $any = $false
-        $open = $false
-        # **foreach 文で回す。** Windows PowerShell 5.1 の Invoke-RestMethod は JSON の配列を
-        # 1 つの Object[] のまま返すことがあり、@() で包むと 1 要素にまとまってしまう。foreach 文は
-        # どちらの形でも中身を 1 つずつ回し、$null（空の配列）なら 1 度も回らない。
-        foreach ($pr in $prs) {
-            $any = $true
-            if ([string] $pr.state -eq 'open') { $open = $true }
-        }
-        $word = if ($open) { 'open' } elseif ($any) { 'closed' } else { 'none' }
-        Write-Output ("pr-state`t" + $word + "`t" + $branch)
+    foreach ($b in (Get-DevBuildList $rels)) {
+        Write-Output ("build`t" + $b.Commit + "`t" + $b.Name + "`t" + $b.Url + "`t" + $b.Branch)
     }
 }
 
@@ -503,12 +574,13 @@ function Invoke-DoInstall([string] $url, [string] $name) {
 # ---------------------------------------------------------------------------
 
 function Invoke-Stable {
-    try { $rel = Invoke-GH 'releases/tags/stable' }
-    catch { Write-Host ('エラー: ' + (Get-ApiError '安定版リリース (stable) を取得できませんでした。')) -ForegroundColor Red; return }
+    try { $rel = Invoke-GH 'releases/latest' }
+    catch { Write-Host ('エラー: ' + (Get-ApiError '最新のリリースを取得できませんでした。')) -ForegroundColor Red; return }
 
     $url = Get-PluginZipUrl $rel 'min-nano_structure'
     $latest = Get-Short $rel.target_commitish
-    if (-not $latest -or -not $url) { Write-Host 'エラー: 安定版リリースの情報が不完全です。' -ForegroundColor Red; return }
+    if (-not $latest) { Write-Host 'エラー: 安定版リリースの情報が不完全です。' -ForegroundColor Red; return }
+    if (-not $url) { Write-Host "エラー: 安定版リリースに Vectorworks $VW_TARGET_VERSION 向けのビルドがありません。" -ForegroundColor Red; return }
 
     $installed = Get-InstalledCommit 'min-nano_structure'
     if ($installed -eq $latest) { Write-Host "既に最新です（build $installed）。"; return }
@@ -525,25 +597,13 @@ function Invoke-Stable {
 }
 
 function Invoke-Dev {
-    try { $rels = Invoke-GH 'releases?per_page=100' }
+    try { $rels = Get-ReleaseList }
     catch { Write-Host ('エラー: ' + (Get-ApiError 'リリース一覧を取得できませんでした。')) -ForegroundColor Red; return }
 
-    $builds = @()
-    foreach ($rel in $rels) {
-        if ($rel.tag_name -like 'dev-*') {
-            $url = Get-PluginZipUrl $rel 'min-nano_structureDev'
-            if ($url) {
-                $builds += [pscustomobject]@{
-                    Name   = if ($rel.name) { $rel.name } else { $rel.tag_name }
-                    Commit = Get-Short $rel.target_commitish
-                    Url    = $url
-                }
-            }
-        }
-    }
+    $builds = Get-DevBuildList $rels
     if ($builds.Count -eq 0) { Write-Host '開発版ビルド (dev-*) がまだありません。対象ブランチを push してビルドを走らせてください。'; return }
 
-    Write-Host ("インストール済み: " + (Get-InstalledCommit 'min-nano_structureDev'))
+    Write-Host ("インストール済み: " + (Get-InstalledCommit 'min-nano_structure'))
     Write-Host '利用可能な開発版ビルド:'
     for ($i = 0; $i -lt $builds.Count; $i++) {
         Write-Host ("  [{0}] {1} ({2})" -f ($i + 1), $builds[$i].Name, $builds[$i].Commit)
@@ -557,7 +617,7 @@ function Invoke-Dev {
     }
 
     $b = $builds[$n - 1]
-    if (Install-Build $b.Url 'min-nano_structureDev') {
+    if (Install-Build $b.Url 'min-nano_structure') {
         Write-Host 'インストールしました。反映するには Vectorworks を再起動してください。' -ForegroundColor Green
     }
     else { Write-Host ("インストールに失敗しました: " + $script:LastError) -ForegroundColor Red }
@@ -567,8 +627,8 @@ function Invoke-Dev {
 # Dispatch only when this file is EXECUTED (the plug-in runs it with -File; a
 # manual run is the same), NOT when it is dot-sourced. The unit tests
 # (tests/vw-update.Tests.ps1) dot-source the script to call its back-end
-# functions (Get-AssetUrl / Invoke-QStable / Invoke-QDev / Invoke-QPrState /
-# Invoke-DoInstall and their helpers) with Invoke-GH / Invoke-WebRequest stubbed
+# functions (Get-AssetUrl / Invoke-QStable / Invoke-QDev / Invoke-DoInstall and
+# their helpers) with Invoke-GH / Invoke-WebRequest stubbed
 # out — there $MyInvocation.InvocationName is '.', so the switch below does not
 # run. This is the PowerShell analogue of the BASH_SOURCE guard in vw-update.sh,
 # and of the IUpdaterHost seam that makes UpdaterFlow.cpp testable.
@@ -579,7 +639,6 @@ if ($MyInvocation.InvocationName -ne '.') {
         'q-stable'   { Invoke-QStable }
         'q-dev'      { Invoke-QDev }
         'do-install' { Invoke-DoInstall ([string] $args[1]) ([string] $args[2]) }
-        'q-pr-state' { Invoke-QPrState ([string[]] @($args | Select-Object -Skip 1)) }
         'stable'     { Invoke-Stable }
         'dev'        { Invoke-Dev }
         '' {
@@ -592,6 +651,6 @@ if ($MyInvocation.InvocationName -ne '.') {
                 default { Write-Host 'キャンセルしました。' }
             }
         }
-        default { Write-Output "error=不明なチャンネル: '$mode'（stable / dev / q-stable / q-dev / do-install / q-pr-state）。" }
+        default { Write-Output "error=不明なチャンネル: '$mode'（stable / dev / q-stable / q-dev / do-install）。" }
     }
 }

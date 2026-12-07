@@ -39,7 +39,7 @@
 //	3D（帯・面）は高さが要るのでそこだけ省略する。書き込む側（draw/ShearWall）も同じ考え方で、
 //	1 つ書き込めなかったパラメータのために残り全部とリセットを省略しない。
 //
-//	【診断】dev ビルド（と HOMESKZ_IFC_TRACE 指定時）は、PIO が実際に持っている
+//	【診断】取り込みの最中（診断ログが開いている間）は、PIO が実際に持っている
 //	パラメータの一覧と、読めた内法・高さを診断ログへ書く（core/Trace）。パラメータが
 //	登録されていなければ setter も getter も失敗を返さずに何もしないので、症状からは
 //	「解析が値を出していない」のか「PIO に届いていない」のか区別できない——一覧を
@@ -47,7 +47,7 @@
 //
 //	【登録名はこのプラグイン固有にする】同種の PIO を提供する別のプラグインと同じ名前で
 //	登録すると、両方を入れた環境で衝突する。ユニバーサル名は "HomeskzShearWall"
-//	（開発版は "HomeskzShearWallDev"。下記 kShearWallUniversalName）。
+//	（下記 kShearWallUniversalName）。
 //
 
 #pragma once
@@ -63,15 +63,11 @@ namespace HomeskzIfcImport
 	// PIO のユニバーサル名。**解析側が命令に載せる名前ではなく、描画側が
 	// CreateCustomObject へ渡す名前**なので、draw/ShearWall と共有する。
 	//
-	// **安定版と開発版で名前を分ける。** 両方は同時に読み込まれうる（src/BuildConfig.h）。
-	// 同じ名前だと片方の登録しか有効にならず、安定版の取り込みが配置した PIO まで開発版の
-	// 定義（表示名「耐力壁 (Dev)」・開発版の本体の作図）で扱われていた。安定版の名前は
-	// 図面に保存された既存オブジェクトの同一性なので変更せず、開発版の側だけ変更する。
-#ifdef VW_DEV_BUILD
-	constexpr const char* kShearWallUniversalName = "HomeskzShearWallDev";
-#else
+	// **図面に保存された既存オブジェクトの同一性なので変更しない**（リリースとプレリリースで
+	// 同じ。src/BuildConfig.h）。以前は開発版を別の名前（"HomeskzShearWallDev"）で並べて
+	// 読み込めるようにしていたが、プラグインを 1 つにしてやめた。開発版で配置した PIO は
+	// その名前のまま残る。
 	constexpr const char* kShearWallUniversalName = "HomeskzShearWall";
-#endif
 
 	// パラメータのユニバーサル名。**draw/ShearWall が書き込む名前とここが食い違うと setter は
 	// 失敗を返さずに値を無視する**ので、定義はここ 1 か所（柱記号 PIO と同じ作法）。
@@ -159,7 +155,7 @@ namespace HomeskzIfcImport
 	//
 	// ★**用紙 mm で持てるのはシンボルが用紙基準（縮尺無視）だから。** 用紙基準の
 	// 大きさは「この図形 × そのレイヤの縮尺」で決まるので、耐力壁レイヤの縮尺を伏図の
-	// 縮尺へ揃える必要がある（draw/ShearWall の applyShearWallLayerScale）。
+	// 縮尺へ揃える必要がある（draw/Sheet の applyPlanLayerScale）。
 	constexpr double kShearMarkTriangleLength = 6.0; // 壁と平行な脚（＝斜辺の水平投影）
 	constexpr double kShearMarkTriangleHeight = 3.0; // 壁に直交する脚（＝直角を立てる側）
 	constexpr double kShearMarkCircleDiameter = 3.0;

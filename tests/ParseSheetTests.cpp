@@ -444,7 +444,7 @@ TEST(ColumnWallSheetsCarryOnlyColumnsWallsAndGrid)
 
 TEST(ShearWallsAppearOnlyOnColumnWallSheets)
 {
-	// 耐力壁は柱壁伏図にだけ映す（ご要望。M45）。耐力壁の命令が載るレイヤは、どれかの
+	// 耐力壁は柱壁伏図にだけ映す（ご要望。M46）。耐力壁の命令が載るレイヤは、どれかの
 	// 柱壁伏図にちょうど 1 度だけ映り、ほかの種類の伏図には映らない。
 	forEachFixture(failures,
 				   [&](const std::string&, const Model& model)
@@ -478,7 +478,7 @@ TEST(ShearWallsAppearOnlyOnColumnWallSheets)
 
 TEST(ColumnWallSheetPerPlanLevelLikeFloorFraming)
 {
-	// 柱壁伏図は柱梁伏図と同じ規則で伏図レベルごとに 1 枚（ご要望。M45）。スキップ
+	// 柱壁伏図は柱梁伏図と同じ規則で伏図レベルごとに 1 枚（ご要望。M46）。スキップ
 	// フロア_サンプルの 2 階は横架材の高さが 2 つ（2-1 / 2±0）あるので柱壁伏図も 2 枚で、
 	// それぞれ同じ伏図レベルの柱梁伏図と同じ柱レイヤを映し、その伏図レベルに立つ耐力壁だけを
 	// 映す。
@@ -526,7 +526,7 @@ TEST(ColumnWallSheetPerPlanLevelLikeFloorFraming)
 
 TEST(SheetsStackFromTheBottomStory)
 {
-	// 伏図は下から積み上げる（ご要望。M45）: 基礎伏図 →（伏図レベルの順に）柱梁伏図 →
+	// 伏図は下から積み上げる（ご要望。M46）: 基礎伏図 →（伏図レベルの順に）柱梁伏図 →
 	// 同じ伏図レベルの柱壁伏図 → … → 母屋伏図。スキップフロアの 2 階は段ごとに
 	// 床伏図・柱壁伏図が対で並ぶ。
 	bool ok = false;

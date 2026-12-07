@@ -10,7 +10,6 @@
 | --- | --- |
 | **IFC (ホームズ君) 取り込み…** — ホームズ君構造EX の IFC を Vectorworks のネイティブオブジェクトへ変換して配置するコマンド | メニュー |
 | **アップデータを確認 (みんなの構造設計支援)** — 新しいビルドが出ていないか確かめ、あれば入れ替えるコマンド | メニュー |
-| **MCP ブリッジを表示… (Dev)** — ローカルの Claude Code と開いている図面をつなぐパレットを出すコマンド。以後は Vectorworks が動いている間、Claude が図面・ログ・実機テストの報告を読み出し、要求に応じて更新・再起動・実機テストを実行できる（**開発版だけ**。[「MCP ブリッジ」](docs/user-guide/mcp-bridge.md)） | メニュー |
 | **柱記号** / **耐力壁** — 取り込みで配置される 2 つのプラグインオブジェクト（PIO） | 図面上のオブジェクト |
 
 ## IFC (ホームズ君) 取り込み
@@ -41,7 +40,6 @@ View 2.0）を読み込み、Vectorworks 2026 の**ネイティブオブジェ�
 | [使い方](docs/user-guide/usage.md) | 1. 図面側で用意しておくもの／2. 実行する（設定ダイアログ・軸組図にする通り）／3. 取り消す／4. うまくいかないとき／5. 困ったときは（ログをコピーして貼る） |
 | [インストール](docs/user-guide/install.md) | stable と dev・置き場所・2 つのファイルで 1 つのプラグイン・インストーラ・macOS / Windows の手作業の手順 |
 | [アップデート](docs/user-guide/update.md) | 「アップデータを確認」・取り込み時の確認・ふつうは再起動が要らないこと |
-| [MCP ブリッジ（開発版）](docs/user-guide/mcp-bridge.md) | ローカルの Claude Code から実機確認を回す——用意する・使う・制限 |
 | [既知の制限](docs/user-guide/known-limitations.md) | 対応しない IFC・描画の制約・手作業で修正するところ |
 
 ---
@@ -50,7 +48,7 @@ View 2.0）を読み込み、Vectorworks 2026 の**ネイティブオブジェ�
 
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — **開発ガイド**の目次。ソースの構成、ビルド
   （`VW_SDK_DIR`）、テストとカバレッジ、lint、CI とリリース、SDK ドキュメントの在り処、
-  MCP ブリッジと実機テスト、自動アップデートの仕組み（本文は `docs/development/`）。
+  自動アップデートの仕組み（本文は `docs/development/`）。
 - [`docs/DEV-NOTES.md`](docs/DEV-NOTES.md) — **開発メモ**の目次。設計の考え方、ホームズ君
   IFC の癖、打ち切った調査（本プラグインの方針）、実装の経緯（本文は `docs/dev-notes/`）。
 - [SDK リファレンス（別リポジトリ）](https://github.com/min-nano/vectorworks-developer-sdk-reference)

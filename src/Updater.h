@@ -33,7 +33,7 @@
 //	以前これが使えず、終了と再起動を分離したヘルパープロセスへ任せていたのは、
 //	**確認がプラグインの読み込み中（スプラッシュ表示中）に実行されていた**ためで、その頃は
 //	SDK に終了を要求すると「サポートファイルの読み込みに失敗しました」で異常終了した
-//	（docs/DEVELOPMENT.md）。確認がメニューコマンドへ移り、Vectorworks が完全に
+//	（docs/development/auto-update/restart.md）。確認がメニューコマンドへ移り、Vectorworks が完全に
 //	動いている最中に呼ばれるようになったので、その制約は無くなった。
 //
 
@@ -65,15 +65,4 @@ namespace HomeskzIfcImport
 	// それぞれの入口が持つ。
 	// 戻り値は「この実行のまま取り込みへ進んでよいか」（UpdaterHost.h）。
 	bool CheckForUpdates(UpdateCheckKind kind);
-
-	// **MCP の `vw_update` が要求する、確認も通知もしない開発版の入れ替え**（M38。
-	// UpdaterHost.h の RemoteDevUpdateWith を実際の host と殻の素性で呼び出す）。安定版では
-	// 常に CheckFailed——MCP ブリッジは開発版にしか無く、安定版を尋ねずに入れ替える対象に
-	// しない。
-	RemoteUpdateResult RemoteDevUpdate(const std::string& wantedBranch);
-
-	// **MCP の `vw_restart` が要求する再起動**（M38）。手で実行した確認の「再起動」と同じ
-	// 経路（SDK の CloseAllFilesAndQuitVectorworks。開いている文書の保存確認は通常どおり出る）。
-	// 要求すらできなかったときだけ false。
-	bool RequestRestart();
 } // namespace HomeskzIfcImport

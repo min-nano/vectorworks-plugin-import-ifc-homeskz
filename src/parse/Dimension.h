@@ -164,7 +164,7 @@ namespace HomeskzIfcImport::parse
 						   const std::vector<core::GridCommand>& grids, const core::Vec2& min,
 						   const core::Vec2& max);
 
-	// 柱壁伏図 1 枚ぶんの寸法の列（M45）。**耐力壁の有無に依らず柱の位置を押さえる**
+	// 柱壁伏図 1 枚ぶんの寸法の列（M46）。**耐力壁の有無に依らず柱の位置を押さえる**
 	// （ご要望）: 上に全柱の X、右に全柱の Y の列（1 段目）を並べ、その外に全長（2 段目。
 	// 列が全長そのものなら重ねない）。columns はその伏図に映る柱、max は図の外形の右上
 	// （上と右の列の補助線の根元）。

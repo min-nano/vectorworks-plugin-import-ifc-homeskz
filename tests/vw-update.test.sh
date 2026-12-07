@@ -3,8 +3,8 @@
 #	vw-update.test.sh
 #
 #	Unit tests for the macOS updater back end (scripts/vw-update.sh). They cover
-#	the machine-readable modes the plug-in actually drives — q-stable, q-dev,
-#	do-install and q-pr-state — plus the helpers they build on (asset_url,
+#	the machine-readable modes the plug-in actually drives — q-stable, q-dev and
+#	do-install — plus the helpers they build on (asset_url,
 #	installed_commit).
 #
 #	The script is SOURCED (its `main` is guarded, see the tail of vw-update.sh),
@@ -164,11 +164,9 @@ api_get() { # api-subpath
 	[ -n "${VW_TEST_API_FAIL:-}" ] && return 1
 	local fixture=""
 	case "$1" in
-		releases/tags/stable) fixture="${VW_TEST_STABLE_JSON:-}" ;;
+		releases/latest) fixture="${VW_TEST_STABLE_JSON:-}" ;;
+		*"&page=2") fixture="${VW_TEST_RELEASES_PAGE2_JSON:-}" ;;
 		releases*) fixture="${VW_TEST_RELEASES_JSON:-}" ;;
-		# q-pr-state: head= の値（url_encode 済み）をそのままファイル名にして引く。
-		# 無ければ「取れなかった」。
-		pulls*) fixture="${VW_TEST_PULLS_DIR:-}/${1##*head=}" ;;
 	esac
 	[ -n "$fixture" ] && [ -f "$fixture" ] || return 1
 	local f
@@ -225,28 +223,39 @@ cat >"$STABLE_JSON" <<'JSON'
 JSON
 
 RELEASES_JSON="$WORK/releases.json"
+# 一覧は新しいものから並ぶ（GitHub の API と同じ）。feature/x には push 2 回分のプレリリースが
+# あり、新しい方だけが並ぶべき。dev-feature-old は以前の転がりタグ（別の名前の開発版
+# min-nano_structureDev を配っていた）で、開発版ビルドとして扱わない。
 cat >"$RELEASES_JSON" <<'JSON'
 [
-  { "tag_name": "stable", "name": "stable", "target_commitish": "zzz9999",
+  { "tag_name": "0.0.0-zzz9999", "name": "Stable (zzz9999)", "target_commitish": "zzz9999",
     "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
                   "browser_download_url": "https://example.test/dl/stable.zip" } ] },
-  { "tag_name": "dev-feature-x", "name": "feature/x", "target_commitish": "aaa1111ccc",
+  { "tag_name": "dev-feature-x-12-aaa1111", "name": "Dev: feature/x (aaa1111)", "target_commitish": "aaa1111ccc",
     "body": "channel=dev\nbranch=feature/x\ncommit=aaa1111ccc\n",
-    "assets": [ { "name": "min-nano_structureDev.vwlibrary.zip",
+    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
                   "browser_download_url": "https://example.test/dl/x.zip" } ] },
-  { "tag_name": "dev-feature-y", "name": "feature/y", "target_commitish": "bbb2222ddd",
-    "assets": [ { "name": "min-nano_structureDev.vwlibrary.zip",
+  { "tag_name": "dev-feature-y-13-bbb2222", "name": "Dev: feature/y (bbb2222)", "target_commitish": "bbb2222ddd",
+    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
                   "browser_download_url": "https://example.test/dl/y.zip" } ] },
-  { "tag_name": "dev-nobuild", "name": "feature/z", "target_commitish": "ccc3333eee",
+  { "tag_name": "dev-feature-x-12-0011111", "name": "Dev: feature/x (0011111)", "target_commitish": "0011111fff",
+    "body": "channel=dev\nbranch=feature/x\ncommit=0011111fff\n",
+    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+                  "browser_download_url": "https://example.test/dl/x-old.zip" } ] },
+  { "tag_name": "dev-14-ccc3333", "name": "Dev: feature/z (ccc3333)", "target_commitish": "ccc3333eee",
     "assets": [ { "name": "unrelated.zip",
-                  "browser_download_url": "https://example.test/dl/z.zip" } ] }
+                  "browser_download_url": "https://example.test/dl/z.zip" } ] },
+  { "tag_name": "dev-feature-old", "name": "Dev: feature/old (ddd4444)", "target_commitish": "ddd4444fff",
+    "body": "channel=dev\nbranch=feature/old\n",
+    "assets": [ { "name": "min-nano_structureDev.vwlibrary.zip",
+                  "browser_download_url": "https://example.test/dl/old.zip" } ] }
 ]
 JSON
 
 export VW_TEST_STABLE_JSON="$STABLE_JSON"
 export VW_TEST_RELEASES_JSON="$RELEASES_JSON"
 
-# Build a real "min-nano_structureDev.vwlibrary.zip" for the do-install tests, and a
+# Build a real "min-nano_structure.vwlibrary.zip" for the do-install tests, and a
 # malformed one whose top-level dir has the wrong name.
 # 本体（"<name>.vwpayload"）も一緒に入れる——**実際のリリース zip と同じ形**にしないと、
 # 殻だけ入れて本体を入れ漏らす退行を検出できない（src/PayloadAbi.h）。
@@ -261,7 +270,7 @@ build_zip() { # zip-path, bundle-dir-name
 }
 GOOD_ZIP="$WORK/good.zip"
 BAD_ZIP="$WORK/bad.zip"
-build_zip "$GOOD_ZIP" "min-nano_structureDev.vwlibrary"
+build_zip "$GOOD_ZIP" "min-nano_structure.vwlibrary"
 build_zip "$BAD_ZIP" "WrongName.vwlibrary"
 
 # ===========================================================================
@@ -309,9 +318,10 @@ check_contains "$out" "error=" "offline -> error= line"
 check_not_contains "$out" "latest=" "no latest when offline"
 
 # ===========================================================================
-# q-dev — installed / installed-branch lines + one TSV row per dev-* build that has a downloadable
-# min-nano_structureDev asset (the stable release and the asset-less dev build are
-# both skipped). Each row ends with the branch read from the release body.
+# q-dev — installed / installed-branch lines + one TSV row per branch: its newest
+# prerelease tagged dev-<slug>-<PR>-<sha> that has a downloadable min-nano_structure asset
+# (the release, the asset-less dev build and the old rolling dev-<branch> tag are
+# skipped). Each row ends with the branch read from the release body.
 # ===========================================================================
 t "q_dev lists only dev-* builds that have a downloadable asset"
 out="$(VW_TEST_INSTALLED=run1234 VW_TEST_INSTALLED_BRANCH=feature/x RUN q_dev)"
@@ -322,13 +332,41 @@ check_contains "$out" "installed=run1234" "installed line first"
 check_contains "$out" "installed-branch=feature/x" "installed-branch line"
 # **5 列目はリリース本文（notes）の branch=。** 取り込みのついでの確認が「いま動いて
 # いるのと同じブランチのビルド」だけを対象にするために要る（src/UpdaterFlow.cpp）。
-check_contains "$out" $'build\taaa1111\tfeature/x\thttps://example.test/dl/x.zip\tfeature/x' \
+check_contains "$out" $'build\taaa1111\tDev: feature/x (aaa1111)\thttps://example.test/dl/x.zip\tfeature/x' \
 	"feature/x row carries the branch from the release body"
+# **ブランチごとに最新の 1 つだけ。** タグは push ごとに新しく付くので、古い方も一覧に在る。
+check_not_contains "$out" "x-old.zip" "the older prerelease of feature/x is not listed"
+check_not_contains "$out" "old.zip" "the old rolling dev-<branch> tag is not a dev build"
 # 本文に branch= が無いリリースでは空欄になる（プラグイン側は照合できず何もしない）。
-check_contains "$out" $'build\tbbb2222\tfeature/y\thttps://example.test/dl/y.zip\t' \
+check_contains "$out" $'build\tbbb2222\tDev: feature/y (bbb2222)\thttps://example.test/dl/y.zip\t' \
 	"feature/y row (no body) leaves the branch empty"
 check_not_contains "$out" "feature/z" "asset-less dev build is skipped"
 check_not_contains "$out" $'build\tzzz9999' "the stable (non dev-*) release is skipped"
+
+# **一覧は 1 ページ（100 件）で止めない。** main への push ごとのリリースと PR への push ごとの
+# プレリリースが増えて消えないので、古いブランチのビルドは 2 ページ目以降へ押し出される。
+# ブランチごとの「最新の 1 つ」はページを跨いで判定する。
+t "q_dev reads every page of the release list"
+python3 - "$WORK/page1.json" "$WORK/page2.json" <<'PY'
+import json, sys
+def dev(tag, branch, sha, url):
+    return {"tag_name": tag, "name": "Dev: %s (%s)" % (branch, sha), "target_commitish": sha + "000",
+            "body": "channel=dev\nbranch=%s\n" % branch,
+            "assets": [{"name": "min-nano_structure.vwlibrary.zip", "browser_download_url": url}]}
+page1 = [dev("dev-feature-x-12-aaa1111", "feature/x", "aaa1111", "https://example.test/dl/x.zip")]
+page1 += [{"tag_name": "0.0.0-%07x" % i, "name": "Stable", "target_commitish": "%07x" % i, "assets": []}
+          for i in range(99)]
+page2 = [dev("dev-feature-x-12-0011111", "feature/x", "0011111", "https://example.test/dl/x-old.zip"),
+         dev("dev-feature-w-9-eee5555", "feature/w", "eee5555", "https://example.test/dl/w.zip")]
+json.dump(page1, open(sys.argv[1], "w"))
+json.dump(page2, open(sys.argv[2], "w"))
+PY
+out="$(VW_TEST_RELEASES_JSON="$WORK/page1.json" VW_TEST_RELEASES_PAGE2_JSON="$WORK/page2.json" \
+	VW_TEST_INSTALLED=run1234 RUN q_dev)"
+check_contains "$out" "https://example.test/dl/x.zip" "the newest feature/x build on page 1"
+check_contains "$out" $'build\teee5555\tDev: feature/w (eee5555)\thttps://example.test/dl/w.zip\tfeature/w' \
+	"a branch whose builds are only on page 2 is listed"
+check_not_contains "$out" "x-old.zip" "an older build on page 2 does not repeat feature/x"
 
 t "q_dev leaves installed-branch empty when the stamp cannot be read"
 out="$(VW_TEST_INSTALLED=run1234 RUN q_dev)"
@@ -361,7 +399,7 @@ check_eq "$(printf '%s' "$out" | wc -l | tr -d ' ')" "0" "still a single line (n
 
 t "q_stable carries the reason too"
 out="$(VW_TEST_API_FAIL=1 VW_TEST_API_REASON="GitHub が HTTP 500 を返しました。" RUN q_stable)"
-check_contains "$out" "error=stable リリースを取得できませんでした。理由: GitHub が HTTP 500" \
+check_contains "$out" "error=最新のリリースを取得できませんでした。理由: GitHub が HTTP 500" \
 	"the q-stable error line names the HTTP status"
 
 # ===========================================================================
@@ -402,22 +440,22 @@ t "do_install installs the bundle and prints ok"
 dest="$WORK/plugins-ok"
 mkdir -p "$dest"
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$GOOD_ZIP" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structureDev")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
 check_eq "$out" "ok" "do_install prints ok"
 # **プラグインは自分のフォルダを 1 つ持つ**（<Plug-Ins>/<name>/。scripts/vw-install.sh）。
 # 予備の配置もそこへ入れる——読む側（installed_bundle）と食い違わせないため。
-if [ -f "$dest/min-nano_structureDev/min-nano_structureDev.vwlibrary/Contents/Info.plist" ]; then installed=yes; else installed=no; fi
+if [ -f "$dest/min-nano_structure/min-nano_structure.vwlibrary/Contents/Info.plist" ]; then installed=yes; else installed=no; fi
 check_eq "$installed" "yes" "the .vwlibrary landed in the plug-in's own folder"
 # **本体も入っていること。** 殻だけ入れて本体を入れ漏らすと、次の起動でプラグインは
 # 何もできなくなる（src/PayloadHost.cpp が「本体が見つかりません」と言うだけ）。
-if [ -f "$dest/min-nano_structureDev/min-nano_structureDev.vwpayload" ]; then installed=yes; else installed=no; fi
+if [ -f "$dest/min-nano_structure/min-nano_structure.vwpayload" ]; then installed=yes; else installed=no; fi
 check_eq "$installed" "yes" "the .vwpayload landed next to the bundle"
 
 t "do_install reports the installed shell id so the plug-in can skip the restart"
 dest="$WORK/plugins-shellid"
 mkdir -p "$dest"
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$GOOD_ZIP" VW_TEST_SHELL_ID="abc123def456" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structureDev")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
 check_contains "$out" "installed-shell=abc123def456" "prints the installed shell id"
 check_contains "$out" "ok" "still prints ok"
 
@@ -425,19 +463,19 @@ t "do_install omits the shell id line when it cannot be read"
 dest="$WORK/plugins-noshellid"
 mkdir -p "$dest"
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$GOOD_ZIP" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structureDev")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
 check_eq "$out" "ok" "no shell id -> just ok (the plug-in then asks to restart)"
 
 t "do_install reports a download failure"
 dest="$WORK/plugins-dlfail"
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_FAIL=1 \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structureDev")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
 check_contains "$out" "error=" "download failure -> error= line"
 
 t "do_install reports a zip missing the expected bundle"
 dest="$WORK/plugins-badzip"
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$BAD_ZIP" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structureDev")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
 check_contains "$out" "error=" "wrong bundle name -> error= line"
 
 t "do_install rejects missing arguments"
@@ -489,6 +527,137 @@ out="$(RUN plugin_zip_url "$RENAMED_JSON" "assets" "min-nano_structure")"
 check_eq "$out" "https://example.test/dl/renamed.zip" "falls back to any *.vwlibrary.zip"
 
 # ===========================================================================
+# 版ごとのアセット — 1 つのリリースに 2026 用（版の印なし `<name>.vwlibrary.zip`）と
+# 2025 用（`<name>.vwlibrary-vw2025.zip`）が並ぶ。**プラグインが渡した版（VW_TARGET_VERSION）
+# のものだけを選び、無ければ別の版へ倒さない**——倒すと別の版の Plug-Ins へ入る
+# （docs/development/auto-update/versions.md）。
+# ===========================================================================
+BOTH_JSON="$WORK/both-versions.json"
+cat >"$BOTH_JSON" <<'JSON'
+{
+  "target_commitish": "abc1234def5678",
+  "assets": [
+    { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+      "browser_download_url": "https://example.test/dl/vw2025.zip" },
+    { "name": "min-nano_structure.vwlibrary.zip",
+      "browser_download_url": "https://example.test/dl/vw2026.zip" },
+    { "name": "vw-install.sh", "browser_download_url": "https://example.test/dl/vw-install.sh" }
+  ]
+}
+JSON
+# 2025 用だけが載ったリリース（2026 の行の zip が欠けた、と想定する）。
+ONLY2025_JSON="$WORK/only-2025.json"
+cat >"$ONLY2025_JSON" <<'JSON'
+{
+  "target_commitish": "abc1234def5678",
+  "assets": [
+    { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+      "browser_download_url": "https://example.test/dl/vw2025.zip" }
+  ]
+}
+JSON
+
+t "plugin_zip_url picks the untagged asset for 2026 even when a 2025 one is listed first"
+check_eq "$(VW_TARGET_VERSION=2026 RUN plugin_zip_url "$BOTH_JSON" "assets" "min-nano_structure")" \
+	"https://example.test/dl/vw2026.zip" "2026 -> <name>.vwlibrary.zip"
+
+t "plugin_zip_url picks the version-tagged asset for 2025"
+check_eq "$(VW_TARGET_VERSION=2025 RUN plugin_zip_url "$BOTH_JSON" "assets" "min-nano_structure")" \
+	"https://example.test/dl/vw2025.zip" "2025 -> <name>.vwlibrary-vw2025.zip"
+
+t "plugin_zip_url never falls back to the 2026 asset for 2025"
+check_eq "$(VW_TARGET_VERSION=2025 RUN plugin_zip_url "$STABLE_JSON" "assets" "min-nano_structure" || true)" \
+	"" "release without a 2025 asset -> nothing"
+
+t "plugin_zip_url never picks a 2025 asset for 2026"
+check_eq "$(VW_TARGET_VERSION=2026 RUN plugin_zip_url "$ONLY2025_JSON" "assets" "min-nano_structure" || true)" \
+	"" "only a 2025 asset -> nothing"
+
+# **この仕組みより前のアップデータの選び方**（完全一致 → 末尾 .vwlibrary.zip）を、今の
+# find_asset_url でそのまま再現する。2025 用の名前がその末尾に掛からないことが、インストール
+# 済みの古い 2026 用のアップデータが 2025 用を拾わない根拠である。
+t "the pre-versioning fallback (any *.vwlibrary.zip) cannot match a 2025 asset"
+check_eq "$(RUN find_asset_url "$ONLY2025_JSON" "assets" suffix ".vwlibrary.zip" || true)" \
+	"" "old updater's suffix fallback -> nothing"
+check_eq "$(RUN find_asset_url "$BOTH_JSON" "assets" exact "min-nano_structure.vwlibrary.zip")" \
+	"https://example.test/dl/vw2026.zip" "old updater's exact match -> the 2026 asset"
+
+t "q_stable reports the 2025 url for 2025"
+out="$(VW_TEST_STABLE_JSON="$BOTH_JSON" VW_TARGET_VERSION=2025 RUN q_stable)"
+check_contains "$out" "url=https://example.test/dl/vw2025.zip" "2025 url"
+
+t "q_stable says there is no build for 2025 instead of offering the 2026 one"
+out="$(VW_TARGET_VERSION=2025 RUN q_stable)"
+check_contains "$out" "error=" "no 2025 asset -> error= line"
+check_contains "$out" "2025" "the message names the version"
+check_not_contains "$out" "url=" "no url line"
+
+RELEASES_2025_JSON="$WORK/releases-2025.json"
+# 新しいものから並ぶ（GitHub の一覧の順）。feat は 2025 用を載せた新しいビルドと、載せる前の
+# 古いビルドの 2 つ。old は 2025 用を載せる前のビルドだけ。
+cat >"$RELEASES_2025_JSON" <<'JSON'
+[
+  { "tag_name": "dev-feat-9-bbb2222", "name": "Dev: feat (bbb2222)", "target_commitish": "bbb2222ddd",
+    "body": "channel=dev\nbranch=feat\n",
+    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+                  "browser_download_url": "https://example.test/dl/new-2026.zip" },
+                { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+                  "browser_download_url": "https://example.test/dl/new-2025.zip" } ] },
+  { "tag_name": "dev-feat-9-aaa1111", "name": "Dev: feat (aaa1111)", "target_commitish": "aaa1111ccc",
+    "body": "channel=dev\nbranch=feat\n",
+    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+                  "browser_download_url": "https://example.test/dl/feat-old-2026.zip" } ] },
+  { "tag_name": "dev-old-8-ccc3333", "name": "Dev: old (ccc3333)", "target_commitish": "ccc3333eee",
+    "body": "channel=dev\nbranch=old\n",
+    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+                  "browser_download_url": "https://example.test/dl/old-2026.zip" } ] }
+]
+JSON
+
+t "q_dev for 2025 lists only builds that carry a 2025 asset"
+out="$(VW_TEST_RELEASES_JSON="$RELEASES_2025_JSON" VW_TARGET_VERSION=2025 RUN q_dev)"
+check_contains "$out" $'build\tbbb2222\tDev: feat (bbb2222)\thttps://example.test/dl/new-2025.zip\tfeat' "2025 row"
+check_not_contains "$out" "old-2026.zip" "a build without a 2025 asset is not offered"
+check_not_contains "$out" "new-2026.zip" "the 2026 asset is not offered"
+
+t "q_dev for 2026 is unchanged by the 2025 assets"
+out="$(VW_TEST_RELEASES_JSON="$RELEASES_2025_JSON" VW_TARGET_VERSION=2026 RUN q_dev)"
+check_contains "$out" $'build\tbbb2222\tDev: feat (bbb2222)\thttps://example.test/dl/new-2026.zip\tfeat' \
+	"newest build of feat lists its 2026 asset"
+check_contains "$out" "https://example.test/dl/old-2026.zip" "old build listed"
+check_not_contains "$out" "feat-old-2026.zip" "only the newest build of a branch"
+check_not_contains "$out" "new-2025.zip" "never the 2025 asset"
+
+# 版の決め方（スクリプトの冒頭）。読み込み直す必要があるので、偽物を持たない部分殻で
+# source し直す。
+t "VW_TARGET_VERSION defaults to 2026 and sets the default Plug-Ins folder"
+out="$( set -euo pipefail
+	unset VW_TARGET_VERSION VW_PLUGINS_DIR
+	HOME=/h
+	# shellcheck source=/dev/null
+	source "$SCRIPT"
+	printf '%s|%s' "$VW_TARGET_VERSION" "$VW_PLUGINS_DIR" )"
+check_eq "$out" "2026|/h/Library/Application Support/Vectorworks/2026/Plug-Ins" "unset -> 2026"
+
+t "VW_TARGET_VERSION=2025 moves the default Plug-Ins folder to 2025"
+out="$( set -euo pipefail
+	unset VW_PLUGINS_DIR
+	HOME=/h
+	export VW_TARGET_VERSION=2025
+	# shellcheck source=/dev/null
+	source "$SCRIPT"
+	printf '%s|%s' "$VW_TARGET_VERSION" "$VW_PLUGINS_DIR" )"
+check_eq "$out" "2025|/h/Library/Application Support/Vectorworks/2025/Plug-Ins" "2025 -> 2025 folder"
+
+t "an unreadable VW_TARGET_VERSION falls back to 2026"
+out="$( set -euo pipefail
+	export VW_TARGET_VERSION='../x'
+	# shellcheck source=/dev/null
+	source "$SCRIPT"
+	printf '%s|%s' "$VW_TARGET_VERSION" "$(versioned_zip_suffix)" )"
+check_eq "$out" "2026|.vwlibrary-vw2026.zip" "garbage -> 2026"
+
+# ===========================================================================
 # do-install の委譲 — **この変更の要点**。ダウンロードした zip に vw-install.sh が入っていたら、
 # 配置はそちらへ渡し、その機械可読な出力をそのまま流す。自前の配置（下の予備）は
 # 使わない。
@@ -512,26 +681,26 @@ t "do_install hands the placement to the installer that came with the zip"
 dest="$WORK/plugins-delegated"
 mkdir -p "$dest"
 DELEGATED_ZIP="$WORK/delegated.zip"
-build_zip_with_installer "$DELEGATED_ZIP" "min-nano_structureDev.vwlibrary" \
+build_zip_with_installer "$DELEGATED_ZIP" "min-nano_structure.vwlibrary" \
 	'printf "installed-shell=from-installer\nok\n"; : >"$VW_TEST_MARKER"'
 marker="$WORK/installer-ran"
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$DELEGATED_ZIP" VW_TEST_MARKER="$marker" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structureDev")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
 check_contains "$out" "installed-shell=from-installer" "the installer's lines are passed through"
 check_contains "$out" "ok" "ok is passed through"
 if [ -f "$marker" ]; then ran=yes; else ran=no; fi
 check_eq "$ran" "yes" "the bundled installer actually ran"
-if [ -e "$dest/min-nano_structureDev/min-nano_structureDev.vwlibrary" ]; then fellback=yes; else fellback=no; fi
+if [ -e "$dest/min-nano_structure/min-nano_structure.vwlibrary" ]; then fellback=yes; else fellback=no; fi
 check_eq "$fellback" "no" "the built-in placement was NOT used"
 
 t "do_install passes an installer error through unchanged"
 dest="$WORK/plugins-delegated-err"
 mkdir -p "$dest"
 ERR_ZIP="$WORK/delegated-err.zip"
-build_zip_with_installer "$ERR_ZIP" "min-nano_structureDev.vwlibrary" \
+build_zip_with_installer "$ERR_ZIP" "min-nano_structure.vwlibrary" \
 	'printf "error=インストーラからの理由\n"'
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$ERR_ZIP" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structureDev")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
 check_contains "$out" "error=インストーラからの理由" "the installer's error reaches the plug-in"
 check_not_contains "$out" "ok" "no ok line"
 
@@ -539,40 +708,12 @@ t "do_install falls back to its own placement when the installer says nothing"
 dest="$WORK/plugins-mute"
 mkdir -p "$dest"
 MUTE_ZIP="$WORK/delegated-mute.zip"
-build_zip_with_installer "$MUTE_ZIP" "min-nano_structureDev.vwlibrary" 'exit 3'
+build_zip_with_installer "$MUTE_ZIP" "min-nano_structure.vwlibrary" 'exit 3'
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$MUTE_ZIP" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structureDev")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
 check_eq "$out" "ok" "the built-in placement reported success"
-if [ -f "$dest/min-nano_structureDev/min-nano_structureDev.vwpayload" ]; then fellback=yes; else fellback=no; fi
+if [ -f "$dest/min-nano_structure/min-nano_structure.vwpayload" ]; then fellback=yes; else fellback=no; fi
 check_eq "$fellback" "yes" "a mute/broken installer never counts as done"
-
-# ===========================================================================
-# q-pr-state — ブランチごとに PR が開いているか。プラグインは closed のものだけを片付ける
-# （src/core/FeedbackScratch.h）ので、**閉じたと言い切れないものを closed にしない**ことが
-# 本題。
-# ===========================================================================
-t "url_encode escapes everything but unreserved characters"
-check_eq "$(RUN url_encode "min-nano:claude/a b&c")" "min-nano%3Aclaude%2Fa%20b%26c" \
-	"':' '/' ' ' '&' are escaped"
-check_eq "$(RUN url_encode "A-z_0.9~")" "A-z_0.9~" "unreserved characters pass through"
-
-PULLS="$WORK/pulls"
-mkdir -p "$PULLS"
-printf '[{"state":"closed"},{"state":"open"}]' > "$PULLS/min-nano%3Aclaude%2Freopened"
-printf '[{"state":"closed"},{"state":"closed"}]' > "$PULLS/min-nano%3Aclaude%2Fmerged"
-printf '[]' > "$PULLS/min-nano%3Aclaude%2Fnever"
-
-t "q_pr_state answers open / closed / none / error per branch"
-out="$(VW_REPO=min-nano/vectorworks-plugin-import-ifc-homeskz VW_TEST_PULLS_DIR="$PULLS" \
-	RUN q_pr_state claude/reopened claude/merged claude/never claude/offline)"
-check_contains "$out" $'pr-state\topen\tclaude/reopened' "any open PR -> open"
-check_contains "$out" $'pr-state\tclosed\tclaude/merged' "only closed PRs -> closed"
-check_contains "$out" $'pr-state\tnone\tclaude/never' "no PR at all -> none (not closed)"
-check_contains "$out" $'pr-state\terror\tclaude/offline' "unreachable -> error (not closed)"
-check_eq "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" "4" "one line per branch"
-
-t "q_pr_state with no branches prints nothing"
-check_eq "$(RUN q_pr_state)" "" "no arguments -> no output"
 
 # ===========================================================================
 echo "---------------------------------------------------------------"
