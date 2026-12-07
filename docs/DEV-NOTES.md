@@ -17,7 +17,7 @@ API・SDK 側の打ち切った調査）は、SDK リファレンスリポジト
   [`CLAUDE.md`](../CLAUDE.md)。
 
 **ソースコードのコメントにある `docs/DEV-NOTES.md M<数字>`** は、機能を積み上げていった
-当時のマイルストーン番号です。[実装の経緯（M0〜M45）](dev-notes/milestones/README.md)に
+当時のマイルストーン番号です。[実装の経緯（M0〜M46）](dev-notes/milestones/README.md)に
 対応表があり、ページのあるものは下の「実装の経緯」から番号で引けます。番号は**振り直さない**
 （既存のコメント・PR 本文が参照しているため）。`docs/DEV-NOTES.md「<節の名前>」` も、
 下の一覧の同じ名前のページ（小見出しはそのページの中）で参照できます。
@@ -46,9 +46,9 @@ API・SDK 側の打ち切った調査）は、SDK リファレンスリポジト
 | [描画の高速化（測って初めて場所が分かった）](dev-notes/draw-performance.md) | 予想と実測・何が重いか・`doRegen=false`・打ち切った候補 |
 | [残っている宿題](dev-notes/open-issues.md) | 未対応・未確認のもの |
 
-## 実装の経緯（M0〜M45）
+## 実装の経緯（M0〜M46）
 
-[対応表（M0〜M45 の要約）](dev-notes/milestones/README.md)と、ページのあるマイルストーン
+[対応表（M0〜M46 の要約）](dev-notes/milestones/README.md)と、ページのあるマイルストーン
 （番号順）。いくつかは長いのでフォルダに分けてあり、`README.md` から読み始めます。
 
 | # | ページ |
@@ -85,6 +85,7 @@ API・SDK 側の打ち切った調査）は、SDK リファレンスリポジト
 | M43 | [実機テストの条件を記憶しない（M43）](dev-notes/milestones/m43-no-remembered-conditions.md) |
 | M44 | [レイヤ名をレベルの符号で揃える（M44）](dev-notes/milestones/m44-level-label-layer-names.md) |
 | M45 | [MCP ブリッジと実機テストを廃止する（M45）](dev-notes/milestones/m45-retire-mcp-bridge.md) |
+| M46 | [柱壁伏図を作り、耐力壁をそこへ移す（M46）](dev-notes/milestones/m46-column-wall-plan.md) |
 
 表に無い番号（M10 を除く M0〜M16・M18・M20）は[対応表](dev-notes/milestones/README.md)の
 要約だけで、決め事として残したもの（M15 / M19 の診断・M18 の用紙の割り付け・M20 の
