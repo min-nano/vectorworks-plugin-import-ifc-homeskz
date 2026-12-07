@@ -254,7 +254,15 @@ namespace HomeskzIfcImport
 	{
 		error.clear();
 		std::error_code ec;
-		// 上書きで複製する（世代ごとに別名にするので通常は新規だが、再作成でも通るように）。
+		// **同名のファイルが残っていれば先に削除し、新しいファイルとして複製する。** 世代の
+		// 番号は Vectorworks を起動するたびに 1 から振り直すので、前回の起動で残った複製
+		// （終了時にアンロードされないと残る）と同じ名前になる。それを上書きで書き換えると、
+		// mac では新しい版の初回の読み込みが署名の範囲の不一致（payload_unavailable）で失敗し、
+		// 2 回目（別の世代の名前）では成功した。同じファイルを書き換えたことで、カーネルが
+		// 前の内容の署名の情報を使ったためと推定している。削除できない（Windows で他の
+		// プロセスが読み込んでいる）場合は、従来どおり上書きを試みる。
+		std::filesystem::remove(to, ec);
+		ec.clear();
 		std::filesystem::copy_file(from, to, std::filesystem::copy_options::overwrite_existing, ec);
 		if (ec)
 		{
@@ -613,7 +621,7 @@ namespace HomeskzIfcImport
 		{
 			// **アンロードできたことを別の手段で確かめてから削除する。** dlclose が 0 を
 			// 返しても消えているとは限らないし、Windows では読み込み中のファイルは削除できない。
-			// 残しても世代ごとに名前が違うので次回に影響しない。
+			// 残っても、次に同じ名前へ複製するときに CopyFileTo が先に削除する。
 			if (!IsModuleStillLoaded(fTempPath))
 				(void)RemoveFileAt(fTempPath, ignored);
 			fTempPath.clear();
