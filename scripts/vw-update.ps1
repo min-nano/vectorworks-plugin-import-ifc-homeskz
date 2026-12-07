@@ -1,4 +1,4 @@
-<#
+﻿<#
     vw-update.ps1 — download the latest CI build of the min-nano_structure Vectorworks
     plug-in and install it into your Vectorworks Plug-Ins folder (Windows; 2026, or
     2025 with VW_TARGET_VERSION=2025 — see "Overridable via environment" below).

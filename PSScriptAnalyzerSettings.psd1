@@ -41,11 +41,5 @@
         # locked file that cannot be deleted is expected, not an error). Each is
         # explained in a comment at its call site.
         'PSAvoidUsingEmptyCatchBlock'
-
-        # The repository standard is UTF-8 WITHOUT a BOM (enforced for every text
-        # file by .editorconfig / editorconfig-checker), and the script itself sets
-        # UTF-8-no-BOM console output on purpose so the plug-in reads its Japanese
-        # messages without mojibake. A BOM would fight both.
-        'PSUseBOMForUnicodeEncodedFile'
     )
 }

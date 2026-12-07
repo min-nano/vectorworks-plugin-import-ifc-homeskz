@@ -53,6 +53,10 @@ C/C++ を対象とするジョブ:
   チェックします。
 - **`editorconfig`**（editorconfig-checker）— **すべての**テキストファイルについて、
   末尾改行・行末空白なし・UTF-8・LF を強制します（フォーマッタがカバーしない衛生面）。
+  **PowerShell のスクリプト（`*.ps1`）だけは BOM 付きの UTF-8** です。Windows に標準で
+  入っている PowerShell 5.1 は BOM の無いファイルをシステムの ANSI コードページ（日本語の
+  Windows なら Shift_JIS）で読むので、日本語の文字が化けて構文エラーになるためです
+  （`vw-install.ps1` で実際に起きた）。
   対象規則は `.editorconfig`、実行する検査と除外は `.editorconfig-checker.json`
   で設定します。インデントは各フォーマッタ（clang-format / cmake-format）が
   タブ＋スペース整列で管理するため、この検査ではあえて無効化しています。
