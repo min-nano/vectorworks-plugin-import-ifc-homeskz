@@ -99,6 +99,9 @@
    消してよい相手を名指しで限定し（例えば `CloseDocument` は確認なしに変更を捨てる。SDK
    リファレンス Findings「Documents」）、その安全弁を回帰テストで押さえ、ここへ加える
    （M39〜M44 の実機テストが持っていた 2 か所は M45 で実機テストごと削除した）。
+   **もう 1 か所は回帰テストのスクリプト（`scripts/regression/regress.py`）**で、CLI の `close`
+   （保存されていない変更を捨てる）を、自分がテンプレートから開いた名称未設定の図面 1 枚にだけ
+   使う（`pick_new_document`。`scripts/regression/test_regress.py` が押さえる）。
 
 ## アーキテクチャ: 2 フェーズ分離
 

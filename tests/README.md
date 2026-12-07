@@ -17,6 +17,7 @@
 | [スクリプトのテスト（ソース＋スタブ方式）](../docs/development/testing/updater-scripts.md) | アップデータの続き。`vw-update` / `vw-install` / `vw-uninstall` の `.sh` / `.ps1` を SDK・ネットワーク抜きで |
 | [殻と本体の境界（ホットリロード）](../docs/development/testing/payload-boundary.md) | 本体を探すパス・殻の記憶域を持ち続けないこと |
 | [開発ツール](../docs/development/testing/dev-tools.md) | CI 完了待ち（`CiWaitScriptTests`）・clang-tidy の結果キャッシュ（`TidyCacheScriptTests`） |
+| [過去の物件で通し直す回帰テスト（CLI）](../docs/development/testing/regression.md) | リポジトリの外の物件の IFC を CLI の `import_ifc` で取り込み直し、基準と引き比べる（`scripts/regression/`）。比較と閉じる図面の選び方は Vectorworks なしで単体テストする |
 
 ## テストの実行
 

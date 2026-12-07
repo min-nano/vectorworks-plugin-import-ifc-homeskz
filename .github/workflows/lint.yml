@@ -276,9 +276,11 @@ jobs:
         run: yamllint --strict .
 
   # ruff over the auto-review script (scripts/review/review.py — the Claude Agent
-  # SDK driver that review.yml's review job runs). Format check and lint, both with
-  # ruff's defaults except the 100-column limit in scripts/review/ruff.toml. The
-  # older Python helpers elsewhere under scripts/ are deliberately out of scope.
+  # SDK driver that review.yml's review job runs) and the regression script
+  # (scripts/regression/regress.py), plus the latter's unit tests. Format check and
+  # lint, both with ruff's defaults except the 100-column limit in each folder's
+  # ruff.toml. The older Python helpers elsewhere under scripts/ are deliberately
+  # out of scope.
   ruff:
     runs-on: ubuntu-latest
     steps:
@@ -296,8 +298,13 @@ jobs:
       - name: Run ruff
         run: |
           set -euo pipefail
-          ruff format --check scripts/review
-          ruff check scripts/review
+          ruff format --check scripts/review scripts/regression
+          ruff check scripts/review scripts/regression
+
+      # 回帰テストのスクリプトの比較・整形・図面の選び方（Vectorworks なしで走る部分）。
+      # 閉じる図面を選ぶ安全弁（pick_new_document）もここで押さえる（CLAUDE.md 方針 8）。
+      - name: Unit tests (scripts/regression)
+        run: python -m unittest discover -s scripts/regression -p 'test_*.py' -v
 
   # Universal whitespace/encoding hygiene across EVERY text file: a final
   # newline, no trailing whitespace, UTF-8, LF line endings. This is what the

@@ -1,0 +1,3 @@
+# 回帰テストのスクリプト（regress.py。docs/development/testing/regression.md）の整形と検査（ruff）。
+# 規則は既定のまま、桁数のみ .editorconfig の他の言語に揃える（scripts/review/ruff.toml と同じ）。
+line-length = 100
