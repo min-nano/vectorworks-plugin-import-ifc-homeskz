@@ -200,6 +200,14 @@ namespace HomeskzIfcImport
 		// PIO のリセット（再描画）を本体に行わせる。outEvent には EObjectEvent の値が入る。
 		bool recalculate(unsigned int kind, void* objectHandle, int& outEvent, std::string& error);
 
+		// CLI（vw2026）へ公開するツールを本体に実行させる（src/CliRoutines.h）。返った文字列は
+		// その場で複製して渡す。**ツールの成否は status（JSON）**で、false は本体を呼べなかった
+		// ことだけを表す（error に理由）。
+		bool cliIfcSummary(const std::string& ifc, std::string& summary, std::string& status,
+						   std::string& error);
+		bool cliImportIfc(const std::string& ifc, const std::string& settings, int& drawn,
+						  std::string& log, std::string& status, std::string& error);
+
 	private:
 		// **本体へ渡した VwPayloadHost の実体。** load のローカルにしてはならない——
 		// 本体がこのポインタを持ち続けても壊れないよう、**アンロードするまで保持する**
@@ -214,6 +222,8 @@ namespace HomeskzIfcImport
 		VwPayloadRunImportFn fImportFn = nullptr;
 		VwPayloadRecalculateFn fRecalcFn = nullptr;
 		VwPayloadShutdownFn fShutdownFn = nullptr;
+		VwPayloadCliIfcSummaryFn fCliIfcSummaryFn = nullptr;
+		VwPayloadCliImportIfcFn fCliImportIfcFn = nullptr;
 		bool fLoaded = false;
 	};
 

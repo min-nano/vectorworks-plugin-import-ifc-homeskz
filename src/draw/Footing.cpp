@@ -504,6 +504,10 @@ namespace HomeskzIfcImport::draw
 		std::size_t joined = 0;
 		std::size_t refused = 0; // JoinWalls が false を返した件数（診断用）
 		std::map<core::WallJoinType, std::size_t> refusedByType;
+		// 拒否された結合の交点（命令の順に先頭から kMaxRefusedPoints 件）。件数と種別だけでは
+		// 解析側のどの交点を疑うかが分からないため、座標も診断に出す（issue #231）。
+		constexpr std::size_t kMaxRefusedPoints = 5;
+		std::vector<core::Vec2> refusedPoints;
 		for (const core::WallJoinCommand& join : document.wallJoins)
 		{
 			if (!AdvanceProgress(progress))
@@ -525,6 +529,8 @@ namespace HomeskzIfcImport::draw
 			{
 				++refused;
 				refusedByType[join.joinType] += 1;
+				if (refusedPoints.size() < kMaxRefusedPoints)
+					refusedPoints.push_back(join.point);
 			}
 		}
 
@@ -546,7 +552,7 @@ namespace HomeskzIfcImport::draw
 			gSDK->ResetObject(entry.second);
 		}
 
-		// 診断（draw/Member と同じ流儀）。**VW に結合を拒否された件数だけ**を出す。
+		// 診断（draw/Member と同じ流儀）。**VW に結合を拒否された件数・種別・交点だけ**を出す。
 		// 「命令はあるのに繋がらない」ときに解析側の判定（種別・ピック点）を疑う手掛かりになる。
 		// 実データでは 0 件なので、出たら異常。
 		//
@@ -563,8 +569,16 @@ namespace HomeskzIfcImport::draw
 					breakdown += " ";
 				breakdown += JoinTypeLabel(entry.first) + ":" + std::to_string(entry.second);
 			}
+			std::string points;
+			for (const core::Vec2& point : refusedPoints)
+			{
+				points += " (" + std::to_string(std::lround(point.x)) + "," +
+						  std::to_string(std::lround(point.y)) + ")";
+			}
+			if (refused > refusedPoints.size())
+				points += " …";
 			*outNote = "壁結合: " + std::to_string(refused) + " 件を VW が拒否しました（" +
-					   breakdown + "）。";
+					   breakdown + "）:" + points + "。";
 		}
 		return joined;
 	}

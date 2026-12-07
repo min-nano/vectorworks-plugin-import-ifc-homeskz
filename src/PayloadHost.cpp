@@ -435,8 +435,13 @@ namespace HomeskzIfcImport
 		fRecalcFn = reinterpret_cast<VwPayloadRecalculateFn>(fModule.symbol(VW_PAYLOAD_SYM_RECALC));
 		fShutdownFn =
 			reinterpret_cast<VwPayloadShutdownFn>(fModule.symbol(VW_PAYLOAD_SYM_SHUTDOWN));
+		fCliIfcSummaryFn = reinterpret_cast<VwPayloadCliIfcSummaryFn>(
+			fModule.symbol(VW_PAYLOAD_SYM_CLI_IFC_SUMMARY));
+		fCliImportIfcFn = reinterpret_cast<VwPayloadCliImportIfcFn>(
+			fModule.symbol(VW_PAYLOAD_SYM_CLI_IMPORT_IFC));
 		if (abiFn == nullptr || initFn == nullptr || infoFn == nullptr || fImportFn == nullptr ||
-			fRecalcFn == nullptr || fShutdownFn == nullptr)
+			fRecalcFn == nullptr || fShutdownFn == nullptr || fCliIfcSummaryFn == nullptr ||
+			fCliImportIfcFn == nullptr)
 		{
 			error = "本体の形が違います（必要な関数が見つかりません）。\n"
 					"殻と本体の版が食い違っている可能性があります。";
@@ -529,6 +534,61 @@ namespace HomeskzIfcImport
 		return true;
 	}
 
+	namespace
+	{
+		// 本体が返した const char* を**その場で複製する**（次に本体を呼ぶまでしか有効でない）。
+		std::string CopyOf(const char* text)
+		{
+			return text != nullptr ? std::string(text) : std::string();
+		}
+	} // namespace
+
+	bool Payload::cliIfcSummary(const std::string& ifc, std::string& summary, std::string& status,
+								std::string& error)
+	{
+		error.clear();
+		if (!fLoaded || fCliIfcSummaryFn == nullptr)
+		{
+			error = "本体が読み込まれていません。";
+			return false;
+		}
+		const char* outSummary = nullptr;
+		const char* outStatus = nullptr;
+		const int code = fCliIfcSummaryFn(ifc.c_str(), &outSummary, &outStatus);
+		if (code != kVwPayloadOk)
+		{
+			error = "ツールを実行できませんでした（コード " + std::to_string(code) + "）。";
+			return false;
+		}
+		summary = CopyOf(outSummary);
+		status = CopyOf(outStatus);
+		return true;
+	}
+
+	bool Payload::cliImportIfc(const std::string& ifc, const std::string& settings, int& drawn,
+							   std::string& log, std::string& status, std::string& error)
+	{
+		error.clear();
+		drawn = 0;
+		if (!fLoaded || fCliImportIfcFn == nullptr)
+		{
+			error = "本体が読み込まれていません。";
+			return false;
+		}
+		const char* outLog = nullptr;
+		const char* outStatus = nullptr;
+		const int code =
+			fCliImportIfcFn(ifc.c_str(), settings.c_str(), &drawn, &outLog, &outStatus);
+		if (code != kVwPayloadOk)
+		{
+			error = "ツールを実行できませんでした（コード " + std::to_string(code) + "）。";
+			return false;
+		}
+		log = CopyOf(outLog);
+		status = CopyOf(outStatus);
+		return true;
+	}
+
 	void Payload::unload()
 	{
 		// 順序が要点。① 本体に殻への参照を手放させる ② アンロードする ③ 複製を削除する。
@@ -538,6 +598,8 @@ namespace HomeskzIfcImport
 		fImportFn = nullptr;
 		fRecalcFn = nullptr;
 		fShutdownFn = nullptr;
+		fCliIfcSummaryFn = nullptr;
+		fCliImportIfcFn = nullptr;
 		fCommit.clear();
 		fBranch.clear();
 		fStamp = PayloadStamp{};

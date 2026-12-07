@@ -43,3 +43,12 @@ indent_size = 4
 [*.ps1]
 indent_style = space
 indent_size = 4
+
+# PowerShell scripts: UTF-8 **with a BOM**. Windows PowerShell 5.1 (the one every
+# Windows ships with, and the one the plug-in and the install guide call as
+# `powershell -File`) reads a BOM-less file in the system's ANSI code page
+# (Shift_JIS on Japanese Windows), so the Japanese text in these scripts turns into
+# mojibake and can break string quoting — vw-install.ps1 failed with a syntax error
+# that way. PowerShell 7, macOS and Linux read UTF-8 either way.
+[*.ps1]
+charset = utf-8-bom

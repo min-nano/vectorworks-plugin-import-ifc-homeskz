@@ -9,6 +9,8 @@
 
 #include "parse/Loader.h"
 
+#include "core/FilePath.h"
+
 #include <fstream>
 #include <sstream>
 
@@ -19,7 +21,7 @@ namespace HomeskzIfcImport::parse
 		// ファイル全体を文字列に読み込む。開けなければ空文字列を返し ok=false。
 		std::string readFile(const std::string& path, bool& ok)
 		{
-			const std::ifstream in(path, std::ios::binary);
+			const std::ifstream in(core::utf8Path(path), std::ios::binary);
 			if (!in)
 			{
 				ok = false;
