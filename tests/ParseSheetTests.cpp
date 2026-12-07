@@ -656,6 +656,11 @@ TEST(FloorMoyaAndColumnWallSheetsAlwaysCarryLegend)
 					CHECK(sheet.legend.has_value());
 				}
 			}
+			// 柱壁伏図は凡例を載せない（映るのは柱・耐力壁・通り芯だけで、並ぶシンボルが無い。M46）。
+			for (const SheetCommand& sheet : buildColumnWallSheetCommands(model))
+			{
+				CHECK(!sheet.legend.has_value());
+			}
 		});
 }
 
