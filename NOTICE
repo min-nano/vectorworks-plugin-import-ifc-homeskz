@@ -16,9 +16,6 @@ only as test inputs, and all rights remain with their respective owners:
 - tests/fixtures/*.ifc, except tests/fixtures/minimal_grid.ifc
   IFC files exported from the sample data of HOME'S-KUN Structure EX
   (ホームズ君構造EX).
-- tests/fixtures/Default_2025.sta and tests/fixtures/Default_2026.sta
-  Vectorworks template files, which may contain content provided with
-  Vectorworks.
 
 Trademarks: "ホームズ君" (HOME'S-KUN) and "ホームズ君構造EX" (HOME'S-KUN Structure
 EX) are trademarks or registered trademarks of Integral Corporation
