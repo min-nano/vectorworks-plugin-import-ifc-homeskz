@@ -1,0 +1,20 @@
+vectorworks-plugin-import-ifc-homeskz
+Copyright 2026 IKEDA Hiroki
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE),
+except for the files listed below.
+
+The Vectorworks SDK is not included in this repository. Plug-in binaries built
+from this repository are linked against the Vectorworks SDK, which is
+distributed by Vectorworks, Inc. under its own terms and is not covered by the
+Apache License.
+
+The following files are NOT covered by the Apache License. They are included
+only as test inputs, and all rights remain with their respective owners:
+
+- tests/fixtures/*.ifc, except tests/fixtures/minimal_grid.ifc
+  IFC files exported from the sample data of HOME'S-KUN Structure EX
+  (ホームズ君構造EX).
+- tests/fixtures/Default_2025.sta and tests/fixtures/Default_2026.sta
+  Vectorworks template files, which may contain content provided with
+  Vectorworks.
