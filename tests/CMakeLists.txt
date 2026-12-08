@@ -211,6 +211,12 @@ vw_add_test(CoreRegionTests CoreRegionTests.cpp CORE)
 # representative order, ascending inside). Pure logic — no STEP, no SDK, no fixtures.
 vw_add_test(CoreUnionFindTests CoreUnionFindTests.cpp CORE)
 
+# Never-destroyed statics (src/core/Immortal): where the payload keeps what
+# vw_payload_shutdown touches, because the shell calls it from a static destructor at
+# process exit, after the payload's own statics are gone (issue #237). Pins down that
+# the destructor never runs. Pure logic — no STEP, no SDK, no fixtures.
+vw_add_test(CoreImmortalTests CoreImmortalTests.cpp CORE)
+
 # Geometry foundation (src/core/Geometry + src/parse/IfcGeometry): placement-matrix
 # composition (IfcLocalPlacement / IfcAxis2Placement3D/2D), profile outlines
 # (IfcRectangleProfileDef / IfcArbitraryClosedProfileDef), extruded-area-solid world

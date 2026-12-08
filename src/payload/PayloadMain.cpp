@@ -36,6 +36,8 @@
 #include "draw/ShearWallPio.h"
 #include "parse/CliTools.h"
 
+#include "core/Immortal.h"
+
 #include <exception>
 #include <string>
 #include <vector>
@@ -57,7 +59,14 @@ namespace
 		std::string log;
 		std::string status;
 	};
-	CliOutputs gCliOutputs;
+
+	// **プロセスの終了時に破棄されない置き場所に置く**（core/Immortal.h）。殻は終了時にも
+	// vw_payload_shutdown を呼び、そこでこれを空にする。名前空間スコープの変数にしておくと、
+	// その時点で既に破棄されていて、解放済みの領域を解放し直す（issue #237）。
+	CliOutputs& cliOutputs()
+	{
+		return core::immortal<CliOutputs>();
+	}
 
 	const char* NonNull(const char* text)
 	{
@@ -77,10 +86,10 @@ namespace
 			std::string error = "IFC の解析が例外で中断しました";
 			if (what != nullptr)
 				error += std::string(": ") + what;
-			gCliOutputs = CliOutputs{std::string(), std::string(),
-									 cli::statusError("internal", error, "exception")};
-			*outSummary = gCliOutputs.summary.c_str();
-			*outStatus = gCliOutputs.status.c_str();
+			cliOutputs() = CliOutputs{std::string(), std::string(),
+									  cli::statusError("internal", error, "exception")};
+			*outSummary = cliOutputs().summary.c_str();
+			*outStatus = cliOutputs().status.c_str();
 			return kVwPayloadOk;
 		}
 		catch (...)
@@ -254,9 +263,9 @@ VW_PAYLOAD_EXPORT int vw_payload_cli_ifc_summary(const char* ifc, const char** o
 			return kVwPayloadErrNotInit;
 		// 解析だけなので SDK を呼ばない（parse/CliTools）。
 		const parse::CliSummary result = parse::cliIfcSummary(NonNull(ifc));
-		gCliOutputs = CliOutputs{result.summary, std::string(), result.status};
-		*outSummary = gCliOutputs.summary.c_str();
-		*outStatus = gCliOutputs.status.c_str();
+		cliOutputs() = CliOutputs{result.summary, std::string(), result.status};
+		*outSummary = cliOutputs().summary.c_str();
+		*outStatus = cliOutputs().status.c_str();
 		return kVwPayloadOk;
 	}
 	catch (const std::exception& error)
@@ -283,10 +292,10 @@ VW_PAYLOAD_EXPORT int vw_payload_cli_import_ifc(const char* ifc, const char* set
 		if (!gPayloadReady || gSDK == nil)
 			return kVwPayloadErrNotInit;
 		const draw::CliImportResult result = draw::runCliImport(NonNull(ifc), NonNull(settings));
-		gCliOutputs = CliOutputs{std::string(), result.log, result.status};
+		cliOutputs() = CliOutputs{std::string(), result.log, result.status};
 		*outDrawn = result.drawn;
-		*outLog = gCliOutputs.log.c_str();
-		*outStatus = gCliOutputs.status.c_str();
+		*outLog = cliOutputs().log.c_str();
+		*outStatus = cliOutputs().status.c_str();
 		return kVwPayloadOk;
 	}
 	catch (...)
@@ -300,7 +309,7 @@ VW_PAYLOAD_EXPORT void vw_payload_shutdown()
 	// アンロードする直前に殻が呼ぶ。**殻へ渡したものを手放す**のがここの役割——このモジュールの
 	// 番地を保持されたままアンロードすると、次にアクセスした瞬間に異常終了する。
 	gPayloadReady = false;
-	gCliOutputs = CliOutputs{};
+	cliOutputs() = CliOutputs{};
 	// 殻から借りたものを手放す（このモジュールの番地も、殻の番地も持ち越さない）。
 	draw::clearHostServices();
 	gHost.forget();
