@@ -16,6 +16,7 @@
 | --- | --- |
 | 平面座標の同一判定と許容（`samePoint` / `kPointEps`）・Vec2 の基本演算（`dot` / `cross` / `length` / `distance`）・同一直線上の線分成分の芯線射影（`collinearSpan`）・凸多角形の凸多角形クリップ（`clipPolygonToConvex`。唯一の利用者は耐力壁の筋かいの形 `core::shearWallBracePolygon`）・その 1 段である半平面クリップ（`clipPolygonToHalfPlane`。ほかの利用者はたすき掛けの奥の筋かいの切り分け `core::shearWallBehindBracePieces`） | `core/Geometry.h` |
 | ペア述語による連結成分（Union-Find。立上り・大引・地中梁の統合と壁結合の交点クラスタ） | `core/UnionFind.h` |
+| プロセスの終了時に破棄されない静的な置き場所（`immortal<T>()`。本体の静的変数のうち `vw_payload_shutdown` が触れるもの。殻は終了時の静的デストラクタからそれを呼ぶ。issue #237） | `core/Immortal.h` |
 | ストーリレベルの種別名（`kLevelFL` / `kLevelBeamTop` / `kLevelGL` / `kLevelShearWall` 等。デザインレイヤ名の接尾辞にもなる。parse 側は要素ごとの名前で再公開するだけ） | `core/Document.h` |
 | 構成層の総厚（`totalThickness`）・横架材の Z 範囲と重なり（`memberTopZ` / `memberBottomZ` / `zRangesOverlap`。許容値は呼び出し側）・端部オフセットの意味と値・オフセットを戻した「材の端」（`memberDrawnStart` / `memberDrawnEnd` / `columnDrawnTop` / `columnDrawnBottom`）・始端を低い端にした横架材（`memberLowEndFirst`） | `core/Document.h` |
 | 描画側から切り離せる純計算（レイヤの希望スタック順 `desiredStoryLayerOrder`・地中梁の可視ソリッドの呑み込み `raiseModifierTop`・地中梁の押し出しの基面 `modifierBasePolygon`・図に映るものの広がり `planContentBounds` / `sectionContentSize`） | `core/Document` |
