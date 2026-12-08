@@ -2,7 +2,7 @@
 
 （利用者向けのページの一覧は [`README.md`](../../README.md#使い方とドキュメント)）
 
-このプラグインは社内利用向けで、**未署名**（Apple Developer ID 署名なし、Vectorworks
+このプラグインは**未署名**（Apple Developer ID 署名なし、Vectorworks
 開発者クレデンシャルなし）で配布されます。
 
 **プラグインは 1 つ（`min-nano-ifc-import`。表示名「みんなの IFC 取り込み」）です。**
@@ -140,7 +140,7 @@ powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano_structu
 
 3. **Vectorworks を起動します。** プラグインが未署名のため、Vectorworks 2026 は起動時に
    「不明／未署名のプラグイン」警告を表示し、既定で無効化することがあります。警告を
-   了解してプラグインを有効化してください — 社内向け・クレデンシャルなしのプラグインでは
+   了解してプラグインを有効化してください — 署名とクレデンシャルの無いプラグインでは
    想定どおりの挙動です。
 
 4. **コマンドをワークスペースに追加します:** ツール ▸ ワークスペース ▸ 現在の
