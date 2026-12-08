@@ -791,7 +791,8 @@ if(VW_BUILD_PLUGIN)
 	endif()
 
 	if(VW_BUILD_CHANNEL STREQUAL "stable" OR VW_BUILD_CHANNEL STREQUAL "both")
-		add_vw_plugin(MinNanoStructure "min-nano-ifc-import" "io.github.min-nano.ifc-import" "stable")
+		add_vw_plugin(MinNanoStructure "min-nano-ifc-import" "io.github.min-nano.ifc-import"
+					  "stable")
 	endif()
 	if(VW_BUILD_CHANNEL STREQUAL "dev" OR VW_BUILD_CHANNEL STREQUAL "both")
 		set(_vw_dev_output_dir "")
