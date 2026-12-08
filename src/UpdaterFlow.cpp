@@ -31,8 +31,8 @@ namespace HomeskzIfcImport
 		// 配布物の名前（＝インストール先のフォルダ名・アセット名）と、利用者に表示する名前。
 		// **この 2 つは別物**——前者はファイル名なので ASCII、後者はプラグインの名前。
 		// 配布物の名前はリリースとプレリリースで同じ（プラグインは 1 つ。src/BuildConfig.h）。
-		constexpr const char* kPluginName = "min-nano_structure";
-		constexpr const char* kStableDisplayName = "みんなの構造設計支援";
+		constexpr const char* kPluginName = "min-nano-ifc-import";
+		constexpr const char* kStableDisplayName = "みんなの IFC 取り込み";
 
 		// Run the bundled installer for one plug-in via the host. Returns true on
 		// success; fills errorOut with the script's message (or a fallback) on

@@ -1,7 +1,7 @@
 //
 //	Extensions/ExtUpdateMenu.h
 //
-//	メニューコマンド「アップデータを確認 (みんなの構造設計支援)」。実行すると、新しい
+//	メニューコマンド「アップデータを確認 (みんなの IFC 取り込み)」。実行すると、新しい
 //	ビルドが公開されていないかを確認し、あれば入れ替える。
 //
 //	【何が起きるか】src/Updater.h の CheckForUpdates(UpdateCheckKind::Manual)。

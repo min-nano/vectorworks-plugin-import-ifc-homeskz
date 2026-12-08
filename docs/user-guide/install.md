@@ -2,10 +2,10 @@
 
 （利用者向けのページの一覧は [`README.md`](../../README.md#使い方とドキュメント)）
 
-このプラグインは社内利用向けで、**未署名**（Apple Developer ID 署名なし、Vectorworks
+このプラグインは**未署名**（Apple Developer ID 署名なし、Vectorworks
 開発者クレデンシャルなし）で配布されます。
 
-**プラグインは 1 つ（`min-nano_structure`。表示名「みんなの構造設計支援」）です。**
+**プラグインは 1 つ（`min-nano-ifc-import`。表示名「みんなの IFC 取り込み」）です。**
 ビルドは [GitHub のリリース](https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases)
 から取得し、どれも同じ名前なので、入れたものが前のものを置き換えます。
 
@@ -20,8 +20,8 @@ stable と dev を並べて入れることはできません（同じ名前な�
 stable へ戻すには、stable を入れ直します。
 
 **Vectorworks 2026 と 2025 のどちらでも使えます。** 同じリリースに版ごとの配布 zip が
-並んでいます（2026 用は `min-nano_structure.vwlibrary.zip` / `min-nano_structure.vlb.zip`、
-2025 用は `min-nano_structure.vwlibrary-vw2025.zip` / `min-nano_structure.vlb-vw2025.zip`）。
+並んでいます（2026 用は `min-nano-ifc-import.vwlibrary.zip` / `min-nano-ifc-import.vlb.zip`、
+2025 用は `min-nano-ifc-import.vwlibrary-vw2025.zip` / `min-nano-ifc-import.vlb-vw2025.zip`）。
 **使っている Vectorworks の版のものを入れてください**——別の版のものは読み込まれません。
 下のインストーラは `--vw 2025`（Windows は `-Vw 2025`）で 2025 用を選びます。一度入れれば、
 「アップデータを確認」は自分の版のものだけを取りに行きます
@@ -34,9 +34,9 @@ stable へ戻すには、stable を入れ直します。
 
 ```
 ~/Library/Application Support/Vectorworks/2026/Plug-Ins/
-  └── min-nano_structure/
-        ├── min-nano_structure.vwlibrary
-        ├── min-nano_structure.vwpayload
+  └── min-nano-ifc-import/
+        ├── min-nano-ifc-import.vwlibrary
+        ├── min-nano-ifc-import.vwpayload
         └── vw-uninstall.sh
 ```
 
@@ -51,8 +51,8 @@ stable へ戻すには、stable を入れ直します。
 
 | ファイル | 何か |
 | --- | --- |
-| `min-nano_structure.vwlibrary`（mac）／ `min-nano_structure.vlb`（win） | **殻**。Vectorworks が起動時に読み込むモジュールで、メニューと PIO（柱記号・耐力壁）の登録・アップデートを持ちます |
-| `min-nano_structure.vwpayload` | **中身**。取り込みの処理と PIO の作図がすべて入っています。殻がこれを自分で読み込みます |
+| `min-nano-ifc-import.vwlibrary`（mac）／ `min-nano-ifc-import.vlb`（win） | **殻**。Vectorworks が起動時に読み込むモジュールで、メニューと PIO（柱記号・耐力壁）の登録・アップデートを持ちます |
+| `min-nano-ifc-import.vwpayload` | **中身**。取り込みの処理と PIO の作図がすべて入っています。殻がこれを自分で読み込みます |
 
 こう割ってあるのは、**アップデートで Vectorworks を再起動しなくて済むように**するため
 です（[「アップデート」](update.md)）。`.vwpayload` は Vectorworks から見ればただのファイルなので、
@@ -82,7 +82,7 @@ powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Vw 2025   # Vectorworks
 ```
 
 インストール先は Vectorworks 2026（`--vw 2025` なら 2025）のユーザフォルダ内の
-`Plug-Ins/min-nano_structure/`（stable も dev も同じ）です。別の場所に
+`Plug-Ins/min-nano-ifc-import/`（stable も dev も同じ）です。別の場所に
 入れたいときは `--plugins-dir <パス>`（Windows は `-PluginsDir <パス>`）で `Plug-Ins` に
 あたる場所を指定してください
 （プラグイン名のフォルダはその中に作られます）。入れ終わったら、下記「macOS」の
@@ -90,15 +90,15 @@ powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Vw 2025   # Vectorworks
 ——だけ行ってください。
 
 **取り除くとき**も同じ場所にスクリプトがあります（インストールすると
-`Plug-Ins/min-nano_structure/vw-uninstall.sh` にも入ります）。
+`Plug-Ins/min-nano-ifc-import/vw-uninstall.sh` にも入ります）。
 
 ```sh
-bash vw-uninstall.sh --name min-nano_structure     # このプラグインを取り除く
+bash vw-uninstall.sh --name min-nano-ifc-import     # このプラグインを取り除く
 bash vw-uninstall.sh --name min-nano_structureDev  # 以前の開発版（別の名前だったもの）を取り除く
 ```
 
 ```pwsh
-powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano_structure     # このプラグイン
+powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano-ifc-import     # このプラグイン
 powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano_structureDev  # 以前の開発版
 ```
 
@@ -112,21 +112,21 @@ powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano_structu
 
 ## macOS
 
-プラグインの入れ物は `min-nano_structure.vwlibrary` バンドルで、リソースはバンドル内に
-含まれます。**中身（`min-nano_structure.vwpayload`）はバンドルの隣**に置きます（バンドルの
+プラグインの入れ物は `min-nano-ifc-import.vwlibrary` バンドルで、リソースはバンドル内に
+含まれます。**中身（`min-nano-ifc-import.vwpayload`）はバンドルの隣**に置きます（バンドルの
 署名はリソースまで封をするので、中に入れると差し替えたときに署名が壊れます）。
 
 1. **バンドルと `.vwpayload` をローカルディスクに置きます**（iCloud Drive は不可 — iCloud が
    ダウンロード隔離フラグを付け直すことがあります）。置き場所は Vectorworks 2026 の
-   ユーザフォルダ内の `Plug-Ins/min-nano_structure/` です（`Plug-Ins` は
-   Vectorworks ▸ 環境設定 ▸ *ユーザフォルダ* から探せます。`min-nano_structure`
+   ユーザフォルダ内の `Plug-Ins/min-nano-ifc-import/` です（`Plug-Ins` は
+   Vectorworks ▸ 環境設定 ▸ *ユーザフォルダ* から探せます。`min-nano-ifc-import`
    フォルダは自分で作ります）。
 
 2. Gatekeeper がブロックしないよう、**macOS の隔離フラグを解除します**:
 
    ```sh
-   xattr -dr com.apple.quarantine min-nano_structure.vwlibrary
-   xattr -d  com.apple.quarantine min-nano_structure.vwpayload
+   xattr -dr com.apple.quarantine min-nano-ifc-import.vwlibrary
+   xattr -d  com.apple.quarantine min-nano-ifc-import.vwpayload
    ```
 
    CI ビルドは既に**アドホック署名済み**です（Apple Silicon がバイナリをロードするために
@@ -134,32 +134,32 @@ powershell -ExecutionPolicy Bypass -File vw-uninstall.ps1 -Name min-nano_structu
    言う場合は、自分で署名し直してください:
 
    ```sh
-   codesign --force --deep --sign - min-nano_structure.vwlibrary
-   codesign --force --sign - min-nano_structure.vwpayload
+   codesign --force --deep --sign - min-nano-ifc-import.vwlibrary
+   codesign --force --sign - min-nano-ifc-import.vwpayload
    ```
 
 3. **Vectorworks を起動します。** プラグインが未署名のため、Vectorworks 2026 は起動時に
    「不明／未署名のプラグイン」警告を表示し、既定で無効化することがあります。警告を
-   了解してプラグインを有効化してください — 社内向け・クレデンシャルなしのプラグインでは
+   了解してプラグインを有効化してください — 署名とクレデンシャルの無いプラグインでは
    想定どおりの挙動です。
 
 4. **コマンドをワークスペースに追加します:** ツール ▸ ワークスペース ▸ 現在の
-   ワークスペースを編集 ▸ *メニュー*。**みんなの構造設計支援**カテゴリに、このプラグインのコマンドがまとまって
+   ワークスペースを編集 ▸ *メニュー*。**みんなの IFC 取り込み**カテゴリに、このプラグインのコマンドがまとまって
    入っています——**IFC (ホームズ君) 取り込み…** と
-   **アップデータを確認 (みんなの構造設計支援)** を、好きなメニューへドラッグして
+   **アップデータを確認 (みんなの IFC 取り込み)** を、好きなメニューへドラッグして
    ください（2 つとも追加しておくと、更新を思い立ったときにすぐ確認できます）。
 
 ## Windows
 
-プラグインの入れ物は `min-nano_structure.vlb`（DLL）で、リソースは同名の別ファイルとして
+プラグインの入れ物は `min-nano-ifc-import.vlb`（DLL）で、リソースは同名の別ファイルとして
 隣に置きます（SDK の Windows での作法）。
 
-1. **`min-nano_structure.vlb` と `min-nano_structure.vwpayload` と `min-nano_structure.vwr` を
-   一緒に**、Vectorworks 2026 のユーザフォルダ内の `Plug-Ins/min-nano_structure/` へ
-   置きます（`min-nano_structure` フォルダは自分で作ります）。3 つは同名・同フォルダで
+1. **`min-nano-ifc-import.vlb` と `min-nano-ifc-import.vwpayload` と `min-nano-ifc-import.vwr` を
+   一緒に**、Vectorworks 2026 のユーザフォルダ内の `Plug-Ins/min-nano-ifc-import/` へ
+   置きます（`min-nano-ifc-import` フォルダは自分で作ります）。3 つは同名・同フォルダで
    ある必要があります。自動アップデートも使うなら、配布 zip の直下にあるものを
-   `vw-install.ps1` 以外**すべて**一緒に置きます（`min-nano_structure.commit`・
-   `min-nano_structure.branch`・`min-nano_structure.shell-id`・`vw-update.ps1`・
+   `vw-install.ps1` 以外**すべて**一緒に置きます（`min-nano-ifc-import.commit`・
+   `min-nano-ifc-import.branch`・`min-nano-ifc-import.shell-id`・`vw-update.ps1`・
    `vw-token.ps1`・`vw-uninstall.ps1` など。インストーラと同じ置き方です）。
 
 2. **Vectorworks を起動します**（未署名の警告は macOS と同じ）。

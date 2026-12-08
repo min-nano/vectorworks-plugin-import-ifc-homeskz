@@ -87,7 +87,7 @@ jobs:
       # stable リリースを公開するので stable だけ。
       VW_BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'dev' || 'stable' }}
       # 上のチャンネルに対応するバンドル名（署名・検査・パッケージの各ステップが使う）。
-      VW_PLUGIN_NAME: min-nano_structure
+      VW_PLUGIN_NAME: min-nano-ifc-import
 
     steps:
       - name: Checkout
@@ -233,12 +233,16 @@ jobs:
           # 読み、殻が登録したルーチンと照合して呼ぶ（docs/dev-notes/design/cli-provider.md）。
           # 殻の登録の表と一致することは tests/CliToolsTests.cpp が確かめる。
           cp resources/cli-tools.json "stage/$name/"
+          # **ライセンスと注記（商標・非公式である旨）を配布物に入れる。** zip の直下に
+          # あるものはそのままプラグインのフォルダへ置かれる（scripts/vw-install.sh）。
+          cp LICENSE NOTICE "stage/$name/"
           # zip の名前にだけ版の印（VW_ZIP_TAG。2025 なら "-vw2025"）を足す。中のバンドル名は
           # どの版でも同じ（インストール先が版ごとの Plug-Ins なので衝突しない）。印は
           # `.vwlibrary` と `.zip` の間に入れる——末尾を `.vwlibrary.zip` にしないため
           # （ジョブ冒頭の注記。docs/development/auto-update/versions.md）。
           ( cd "stage/$name" && zip -qry "$GITHUB_WORKSPACE/dist/$name.vwlibrary${VW_ZIP_TAG:-}.zip" \
-              "$name.vwlibrary" "$name.vwpayload" vw-install.sh vw-uninstall.sh cli-tools.json )
+              "$name.vwlibrary" "$name.vwpayload" vw-install.sh vw-uninstall.sh cli-tools.json \
+              LICENSE NOTICE )
           # 同じものをリリースのアセットとしても出す（手動インストール／アンインストールの
           # 入口。README「インストール」）。
           cp scripts/vw-install.sh scripts/vw-uninstall.sh dist/
@@ -294,7 +298,7 @@ jobs:
       BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       VW_BUILD_BRANCH: ${{ github.head_ref || github.ref_name }}
       VW_BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'dev' || 'stable' }}
-      VW_PLUGIN_NAME: min-nano_structure
+      VW_PLUGIN_NAME: min-nano-ifc-import
 
     steps:
       - name: Checkout
@@ -393,7 +397,10 @@ jobs:
             "scripts/vw-install.ps1",
             "scripts/vw-uninstall.ps1",
             # CLI（vw2026）へ公開するツールの記述（build-mac の Package bundle と同じ）。
-            "resources/cli-tools.json"
+            "resources/cli-tools.json",
+            # ライセンスと注記（商標・非公式である旨。build-mac の Package bundle と同じ）。
+            "LICENSE",
+            "NOTICE"
           ) | Where-Object { Test-Path $_ }
           # zip の名前にだけ版の印（VW_ZIP_TAG）を `.vlb` と `.zip` の間に足す（build-mac の
           # Package bundle と同じ。末尾を `.vlb.zip` にしないため）。
@@ -741,7 +748,7 @@ jobs:
   # is no create/attach race between them:
   #   main -> a release tagged 0.0.0-<short sha>, marked "latest".
   #   PR   -> a prerelease tagged dev-<slug>-<PR number>-<short sha> (scripts/dev-tag.sh).
-  # Both carry the same plug-in (min-nano_structure); the tag alone tells a release
+  # Both carry the same plug-in (min-nano-ifc-import); the tag alone tells a release
   # from a prerelease (docs/development/auto-update/channels.md). A tag is never
   # reused for another build, so each push adds a release; cleanup-dev-release.yml
   # removes a pull request's prereleases when it closes.
@@ -868,10 +875,10 @@ jobs:
           publish() {
             gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
             gh release create "$tag" \
-              "dist/min-nano_structure.vwlibrary.zip" \
-              "dist/min-nano_structure.vlb.zip" \
-              "dist-vw2025/min-nano_structure.vwlibrary-vw2025.zip" \
-              "dist-vw2025/min-nano_structure.vlb-vw2025.zip" \
+              "dist/min-nano-ifc-import.vwlibrary.zip" \
+              "dist/min-nano-ifc-import.vlb.zip" \
+              "dist-vw2025/min-nano-ifc-import.vwlibrary-vw2025.zip" \
+              "dist-vw2025/min-nano-ifc-import.vlb-vw2025.zip" \
               "dist/vw-install.sh" \
               "dist/vw-install.ps1" \
               "dist/vw-uninstall.sh" \
@@ -954,10 +961,10 @@ jobs:
           # makes the same tag, so drop that first (the content is the same).
           gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
           gh release create "$tag" \
-            "dist/min-nano_structure.vwlibrary.zip" \
-            "dist/min-nano_structure.vlb.zip" \
-            "dist-vw2025/min-nano_structure.vwlibrary-vw2025.zip" \
-            "dist-vw2025/min-nano_structure.vlb-vw2025.zip" \
+            "dist/min-nano-ifc-import.vwlibrary.zip" \
+            "dist/min-nano-ifc-import.vlb.zip" \
+            "dist-vw2025/min-nano-ifc-import.vwlibrary-vw2025.zip" \
+            "dist-vw2025/min-nano-ifc-import.vlb-vw2025.zip" \
             "dist/vw-install.sh" \
             "dist/vw-install.ps1" \
             "dist/vw-uninstall.sh" \

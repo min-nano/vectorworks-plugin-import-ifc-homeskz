@@ -11,14 +11,14 @@
 外のフォルダに置いたまま、利用者の計算機で回します**。
 
 以前は dev ビルドだけのメニュー（PR #126）として作りかけましたが、頼っていた実機テストの仕組みを
-M45 で廃止したので、**CLI のツール `min-nano_structure.import_ifc`（#219）を外から呼ぶ形**に
+M45 で廃止したので、**CLI のツール `min-nano-ifc-import.import_ifc`（#219）を外から呼ぶ形**に
 作り直しました。本番の取り込みコマンドには 1 行も足しません（`CLAUDE.md`「本番の取り込みコマンドに
 ほかの入口の都合を書かない」）。
 
 ## 使い方
 
 前提: Vectorworks が起動していて、cli（`vw2026`）と本プラグインの CLI のツールが使えること
-（`vw2026 tools` に `min-nano_structure.import_ifc` が載る。`docs/dev-notes/design/cli-provider.md`）。
+（`vw2026 tools` に `min-nano-ifc-import.import_ifc` が載る。`docs/dev-notes/design/cli-provider.md`）。
 本プラグインはまだ `vw2026 install` で配布していないので、cli が提供者として認識するには、同ページの
 手順どおりインストールの記録（`{}`）を手で置きます（cli の issue #135 で配布方法を移行するまでの暫定）。
 テンプレートを開いたときにフォントの置き換えなどのダイアログが出ない設定にしておきます（cli の

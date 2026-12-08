@@ -10,18 +10,18 @@
 
 | | macOS | Windows |
 | --- | --- | --- |
-| 2026（版の印なし） | `min-nano_structure.vwlibrary.zip` | `min-nano_structure.vlb.zip` |
-| 2025 | `min-nano_structure.vwlibrary-vw2025.zip` | `min-nano_structure.vlb-vw2025.zip` |
+| 2026（版の印なし） | `min-nano-ifc-import.vwlibrary.zip` | `min-nano-ifc-import.vlb.zip` |
+| 2025 | `min-nano-ifc-import.vwlibrary-vw2025.zip` | `min-nano-ifc-import.vlb-vw2025.zip` |
 
 （stable のリリースも dev のプレリリースも同じ名前です——両者はタグで区別します。
 [チャンネルごとの挙動](channels.md)。zip の中身の形とファイル名はどの版も同じで、名前だけが
 違います。インストール先が版ごとの `Plug-Ins` なので、中のファイル名は衝突しません。）
 
 **版の印を `.vwlibrary` / `.vlb` と `.zip` の間に入れる**のが要点です。この仕組みより前の
-アップデータ（インストール済みの 2026 用はすべてこれ）は、`min-nano_structure.vwlibrary.zip`
+アップデータ（インストール済みの 2026 用はすべてこれ）は、`min-nano-ifc-import.vwlibrary.zip`
 が見つからなければ「**末尾が `.vwlibrary.zip` のアセット**」で選び直します
 （[アセット名を決め打ちにしない](README.md#同梱スクリプトの約束)）。2025 用を
-`min-nano_structure-vw2025.vwlibrary.zip` のような名前にすると、2026 用が欠けたリリース
+`min-nano-ifc-import-vw2025.vwlibrary.zip` のような名前にすると、2026 用が欠けたリリース
 （ビルドの失敗・将来の構成変更）で古いアップデータが 2025 用を拾い、2026 の `Plug-Ins` へ
 入れてしまいます。いまの名前は末尾が `.vwlibrary.zip` / `.vlb.zip` にならないので、
 **古いアップデータの完全一致にも末尾での照合にも掛かりません**（`tests/vw-update.test.sh` と
@@ -73,7 +73,7 @@
 
 ## 移行のときに起こること
 
-- **2026 の利用者** … 何も変わりません。古いアップデータは `min-nano_structure.vwlibrary.zip` を
+- **2026 の利用者** … 何も変わりません。古いアップデータは `min-nano-ifc-import.vwlibrary.zip` を
   完全一致で取ります。
 - **CI の artifact（2025 用をリリースに載せる前のもの）から手で入れた 2025 の利用者** …
   その中の同梱スクリプトはまだ版を知らないので、「アップデータを確認」を使うと 2026 用を

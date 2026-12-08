@@ -52,7 +52,7 @@ src/
                               本体の draw::runImportCommand への取り次ぎ。実行の頭で
                               静かなアップデート確認も行う。**ほかの入口の都合を
                               持たない**（M25）
-    ExtUpdateMenu.{h,cpp}     「アップデータを確認 (みんなの構造設計支援)」メニュー
+    ExtUpdateMenu.{h,cpp}     「アップデータを確認 (みんなの IFC 取り込み)」メニュー
                               コマンドの登録と実行（**殻に残る唯一の実処理**である
                               自動アップデートを呼ぶ）
     ExtColumnMark.{h,cpp}     柱・小屋束の記号 PIO の登録（パラメータ定義・UUID）と、
@@ -145,7 +145,7 @@ tests/                      無 SDK の単体テスト（詳細は tests/README.
   fixtures/                 ホームズ君 EX 出力の実 IFC・最小の合成 IFC・実機確認の
                             テンプレート（Default_2025.sta / Default_2026.sta）
 resources/
-  min-nano_structure.vwr/…           メニュー・PIO の文字列（stable も dev も同じ）
+  min-nano-ifc-import.vwr/…           メニュー・PIO の文字列（stable も dev も同じ）
 scripts/
   vw-update.sh              CI ビルドを探して落としてくる（macOS 用。バンドルに同梱
                             され、プラグインから起動される）。**配置はしない**

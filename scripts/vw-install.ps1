@@ -1,5 +1,5 @@
 ﻿<#
-    vw-install.ps1 — install ONE build of the min-nano_structure Vectorworks plug-in
+    vw-install.ps1 — install ONE build of the min-nano-ifc-import Vectorworks plug-in
     into a Vectorworks Plug-Ins folder (Windows; 2026 by default, 2025 with -Vw 2025).
 
     This is the Windows counterpart of scripts/vw-install.sh; see that file's
@@ -20,9 +20,9 @@
 
     置き先は **Plug-Ins の直下ではなく、プラグインが自分で持つフォルダ**である:
 
-        <Plug-Ins>\min-nano_structure\min-nano_structure.vlb
-        <Plug-Ins>\min-nano_structure\min-nano_structure.vwpayload
-        <Plug-Ins>\min-nano_structure\vw-uninstall.ps1  ほか
+        <Plug-Ins>\min-nano-ifc-import\min-nano-ifc-import.vlb
+        <Plug-Ins>\min-nano-ifc-import\min-nano-ifc-import.vwpayload
+        <Plug-Ins>\min-nano-ifc-import\vw-uninstall.ps1  ほか
 
     こうしておくとそのプラグインのものが 1 か所に閉じるので、取り除くのが「フォルダを
     1 つ消す」で済む（vw-uninstall.ps1）。
@@ -38,7 +38,7 @@
       powershell -ExecutionPolicy Bypass -File vw-install.ps1 -From <dir> -Machine
 
     Options:
-      -Name <plugin>      min-nano_structure（以前の開発版は min-nano_structureDev。既定は自動判定）
+      -Name <plugin>      min-nano-ifc-import（以前の名前 min-nano_structure は新しい名前で入れる。以前の開発版は min-nano_structureDev。既定は自動判定）
       -PluginsDir <dir>   Plug-Ins（またはプラグインのフォルダそのもの）。既定は
                           VW_PLUGINS_DIR、無ければ -Vw の版のユーザフォルダ
       -Vw <version>       対象の Vectorworks の版（2026 / 2025。既定は VW_TARGET_VERSION、
@@ -95,6 +95,13 @@ $VW_UNTAGGED_VERSION = '2026'
 $VW_NOT_INSTALLED = @('vw-install.ps1', 'vw-install.sh', '__MACOSX')
 # インストール先へ一緒に置くアンインストーラ（scripts/vw-uninstall.ps1 の冒頭）。
 $VW_UNINSTALLER = 'vw-uninstall.ps1'
+# **以前の名前**（M23〜M46 の `min-nano_structure`）。M47 で `min-nano-ifc-import` へ改名した。
+# インストール済みの（＝古い）殻とアップデータは以前の名前しか知らないので、-Name に以前の
+# 名前を、-PluginsDir に以前の名前のフォルダそのものを渡してくる。そこで渡された名前の殻が
+# アーカイブに無く、それが以前の名前なら**アーカイブの名前で入れ**（Use-RenamedName）、入れる
+# 前に**以前の名前のフォルダを、その版自身のアンインストーラで取り除く**（Uninstall-LegacyRelease）。
+# 両方が残ると、同じ UUID・ユニバーサル名を持つ殻が 2 つ読み込まれる（scripts/vw-install.sh と同じ）。
+$VW_LEGACY_NAMES = @('min-nano_structure')
 
 $script:LastError = ''
 $script:Machine = $false
@@ -114,8 +121,8 @@ function Write-Note([string] $message) {
 }
 
 function Show-Usage {
-    Write-Host 'vw-install.ps1 — min-nano_structure を Vectorworks の Plug-Ins へ入れる'
-    Write-Host '  -Name <plugin>     min-nano_structure（以前の開発版は min-nano_structureDev。既定は自動判定）'
+    Write-Host 'vw-install.ps1 — min-nano-ifc-import を Vectorworks の Plug-Ins へ入れる'
+    Write-Host '  -Name <plugin>     min-nano-ifc-import（以前の開発版は min-nano_structureDev。既定は自動判定）'
     Write-Host '  -Vw <version>      対象の Vectorworks の版（2026 / 2025。既定: 2026）'
     Write-Host '  -PluginsDir <dir>  インストール先（既定: -Vw の版のユーザフォルダ）'
     Write-Host '  -From <dir>        展開済みのディレクトリから入れる'
@@ -256,6 +263,63 @@ function Uninstall-PreviousRelease([string] $dest, [string] $name) {
     }
 }
 
+# Use-RenamedName: 改名の前の殻とアップデータから呼ばれたときに、入れる名前と置き先を新しい
+# 名前へ直す（$VW_LEGACY_NAMES の注記）。戻りは入れる名前で、置き先は $script:PluginsDir へ
+# 書き戻す。
+#
+#   * 名前 … 渡された名前の殻がアーカイブに無く、それが以前の名前なら、アーカイブにある殻の
+#     名前を使う。以前の名前でなければそのまま返す（取り違えた zip は Install-Tree が従来どおり
+#     検出する）。
+#   * 置き先 … -PluginsDir が以前の名前のフォルダそのもの（古い殻は自分の読み込まれた
+#     フォルダを渡す）なら、その親（Plug-Ins）にする。
+function Use-RenamedName([string] $work, [string] $name) {
+    if (-not (Test-Path -LiteralPath (Join-Path $work "$name$VW_SHELL_EXT")) -and
+        ($VW_LEGACY_NAMES -contains $name)) {
+        $guessed = Get-PluginName $work
+        if ($guessed -and -not ($VW_LEGACY_NAMES -contains $guessed)) {
+            Write-Note "$name は $guessed へ改名しました。$guessed として入れます。"
+            $name = $guessed
+        }
+    }
+    $leaf = Split-Path -Leaf $script:PluginsDir
+    if ($leaf -ne $name -and ($VW_LEGACY_NAMES -contains $leaf)) {
+        $script:PluginsDir = Split-Path -Parent $script:PluginsDir
+    }
+    return $name
+}
+
+# Uninstall-LegacyRelease: 以前の名前のフォルダを、**その版自身のアンインストーラで**取り除く
+# （Uninstall-PreviousRelease と同じ道。削除の安全弁はアンインストーラが持つ）。取り除けずに
+# 殻が残ったら失敗にする——新しい版を入れると同じ拡張が 2 つ読み込まれるため、以前の版を
+# 動くまま残すほうがよい。
+#
+# Vectorworks が以前の殻を読み込んでいると、アンインストーラは殻を退避（*.old-*）するだけで
+# 消せない。退避したものは拡張子が変わってもう読み込まれないので成功とし、ここで消せる
+# ものを消す（**以前の名前のフォルダの直下の *.old-* だけ**。Install-Tree が自分のフォルダで
+# 行う掃除と同じ範囲）。残ったものは次のインストールがまたここで消し、空になればフォルダも消す。
+function Uninstall-LegacyRelease([string] $name) {
+    $root = $script:PluginsDir
+    if ((Split-Path -Leaf $root) -eq $name) { $root = Split-Path -Parent $root }
+    foreach ($legacy in $VW_LEGACY_NAMES) {
+        if ($legacy -eq $name) { continue }
+        $dir = Join-Path $root $legacy
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+        Write-Note "以前の名前（$legacy）の版を取り除きます…"
+        Uninstall-PreviousRelease -dest $dir -name $legacy
+        if (Test-Path -LiteralPath (Join-Path $dir "$legacy$VW_SHELL_EXT")) {
+            $script:LastError = "以前の名前の版（$dir）を取り除けませんでした。"
+            return $false
+        }
+        Get-ChildItem -LiteralPath $dir -Filter '*.old-*' -Force -ErrorAction SilentlyContinue |
+            ForEach-Object { try { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop } catch {} }
+        # 空のときだけ消す（-Recurse を付けないので、中身があれば失敗して何も消さない）。
+        if (-not (Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue)) {
+            try { Remove-Item -LiteralPath $dir -Force -ErrorAction Stop } catch {}
+        }
+    }
+    return $true
+}
+
 # Install-Tree: 展開済みディレクトリの直下にあるものを、そのままプラグインのフォルダへ
 # 置く。**列挙しない**のが要点（冒頭のコメント参照）。
 function Install-Tree([string] $work, [string] $name) {
@@ -267,6 +331,9 @@ function Install-Tree([string] $work, [string] $name) {
     }
 
     $dest = Get-PluginDir $script:PluginsDir $name
+
+    # 改名の前の版が残っていれば先に取り除く（Uninstall-LegacyRelease）。
+    if (-not (Uninstall-LegacyRelease $name)) { return $false }
 
     # 入れる前に前の版を取り除く（上記）。
     Uninstall-PreviousRelease -dest $dest -name $name
@@ -404,7 +471,7 @@ function Invoke-Main([string[]] $argv) {
     try {
         $src = if (Test-TargetVersion) { Resolve-Source $opt $tmp.FullName } else { $null }
         if ($src) {
-            $name = $src.Name
+            $name = Use-RenamedName $src.Dir $src.Name
             $ok = Install-Tree -work $src.Dir -name $name
         }
     }

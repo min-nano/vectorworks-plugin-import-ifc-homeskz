@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# vw-install.sh — install ONE build of the min-nano_structure Vectorworks plug-in
+# vw-install.sh — install ONE build of the min-nano-ifc-import Vectorworks plug-in
 # into a Vectorworks Plug-Ins folder (macOS; 2026 by default, 2025 with --vw 2025).
 #
 # **このスクリプトは「配置の手順」そのもので、リリースと一緒に配られる。**
@@ -30,9 +30,9 @@
 #
 # 置き先は **`Plug-Ins` の直下ではなく、プラグインが自分で持つフォルダ**である:
 #
-#     <Plug-Ins>/min-nano_structure/min-nano_structure.vwlibrary
-#     <Plug-Ins>/min-nano_structure/min-nano_structure.vwpayload
-#     <Plug-Ins>/min-nano_structure/vw-uninstall.sh  ほか
+#     <Plug-Ins>/min-nano-ifc-import/min-nano-ifc-import.vwlibrary
+#     <Plug-Ins>/min-nano-ifc-import/min-nano-ifc-import.vwpayload
+#     <Plug-Ins>/min-nano-ifc-import/vw-uninstall.sh  ほか
 #
 # こうしておくと**そのプラグインのものが 1 か所に閉じる**ので、取り除くのが「フォルダを
 # 1 つ消す」で済む（`vw-uninstall.sh`）。Vectorworks が `Plug-Ins` のサブフォルダも
@@ -50,7 +50,8 @@
 #   ./vw-install.sh --from <dir> --machine   # 展開済みから入れる（vw-update.sh 用）
 #
 # Options:
-#   --name <plugin>      min-nano_structure（以前の開発版は min-nano_structureDev。既定はアーカイブか
+#   --name <plugin>      min-nano-ifc-import（以前の名前 min-nano_structure を渡されたら新しい名前で入れる。
+#                        以前の開発版は min-nano_structureDev。既定はアーカイブか
 #                        リリースのアセット名から判定する）
 #   --plugins-dir <dir>  Plug-Ins（またはプラグインのフォルダそのもの）。既定は
 #                        VW_PLUGINS_DIR、無ければ --vw の版のユーザフォルダ
@@ -99,6 +100,17 @@ VW_UNTAGGED_VERSION="2026"
 # アップデートで「いま入っている版を、その版自身の知識で取り除く」ために要る
 # （下記 remove_installed、および scripts/vw-uninstall.sh の冒頭）。
 VW_UNINSTALLER="vw-uninstall.sh"
+# **以前の名前**（M23〜M46 の `min-nano_structure`）。M47 で `min-nano-ifc-import` へ改名した。
+# インストール済みの（＝古い）殻とアップデータは以前の名前しか知らないので、
+#
+#   * `--name` に以前の名前を、`--plugins-dir` に以前の名前のフォルダそのものを渡してくる。
+#   * 以前の名前のフォルダは、新しい名前のフォルダとは別に残る。
+#
+# そこで、渡された名前の殻がアーカイブに無く、それが以前の名前なら**アーカイブの名前で入れ**
+# （adopt_renamed）、入れる前に**以前の名前のフォルダを、その版自身のアンインストーラで取り除く**
+# （remove_legacy）。両方が残ると、同じ UUID・ユニバーサル名を持つ殻が 2 つ読み込まれる。
+# 空白区切り。
+VW_LEGACY_NAMES="min-nano_structure"
 
 MACHINE=0
 OPT_NAME=""
@@ -136,14 +148,14 @@ say() {
 
 usage() {
 	cat <<'USAGE'
-vw-install.sh — min-nano_structure を Vectorworks の Plug-Ins へ入れる（macOS）
+vw-install.sh — min-nano-ifc-import を Vectorworks の Plug-Ins へ入れる（macOS）
 
   ./vw-install.sh                       最新のリリース（stable）を入れる
   ./vw-install.sh --tag dev-feature-x-12-abc1234   そのプレリリースを入れる
   ./vw-install.sh --zip <file>          手元の zip から入れる
   ./vw-install.sh --vw 2025             Vectorworks 2025 向けの最新のリリースを入れる
 
-  --name <plugin>      min-nano_structure（以前の開発版は min-nano_structureDev。既定は自動判定）
+  --name <plugin>      min-nano-ifc-import（以前の開発版は min-nano_structureDev。既定は自動判定）
   --vw <version>       対象の Vectorworks の版（2026 / 2025。既定: 2026）
   --plugins-dir <dir>  インストール先（既定: --vw の版のユーザフォルダ）
   --from <dir>         展開済みのディレクトリから入れる
@@ -341,6 +353,9 @@ install_tree() { # work-dir, plugin-name -> 0 on success
 	local dest
 	dest="$(plugin_dir "$PLUGINS_DIR" "$name")"
 
+	# 改名の前の版が残っていれば先に取り除く（remove_legacy）。
+	remove_legacy "$name" || return 1
+
 	# 入れる前に前の版を取り除く（上記）。
 	remove_installed "$dest" "$name"
 
@@ -362,6 +377,64 @@ install_tree() { # work-dir, plugin-name -> 0 on success
 		esac
 		place_entry "$entry" "$dest/$base" || return 1
 		say "  置きました: $base"
+	done
+	return 0
+}
+
+# is_legacy_name: 以前の名前か（VW_LEGACY_NAMES）。
+is_legacy_name() { # name -> 0 if legacy
+	local n
+	for n in $VW_LEGACY_NAMES; do
+		[ "$n" = "$1" ] && return 0
+	done
+	return 1
+}
+
+# adopt_renamed: 改名の前の殻とアップデータから呼ばれたときに、入れる名前と置き先を新しい
+# 名前へ直す（VW_LEGACY_NAMES の注記）。結果は PREPARED_NAME と PLUGINS_DIR へ書き戻す。
+#
+#   * 名前 … 渡された名前の殻がアーカイブに無く、それが以前の名前なら、アーカイブにある
+#     殻の名前を使う。以前の名前でなければ何もしない（取り違えた zip は install_tree が
+#     従来どおり検出する）。
+#   * 置き先 … `--plugins-dir` が以前の名前のフォルダそのもの（古い殻は自分の読み込まれた
+#     フォルダを渡す）なら、その親（`Plug-Ins`）にする。そのままでは新しい版が以前の名前の
+#     フォルダの中へ入る。
+adopt_renamed() { # work-dir
+	local work="$1" guessed
+	if [ ! -d "$work/${PREPARED_NAME}${VW_SHELL_EXT}" ] && is_legacy_name "$PREPARED_NAME"; then
+		guessed="$(guess_name "$work")"
+		if [ -n "$guessed" ] && ! is_legacy_name "$guessed"; then
+			say "${PREPARED_NAME} は ${guessed} へ改名しました。${guessed} として入れます。"
+			PREPARED_NAME="$guessed"
+		fi
+	fi
+	local leaf
+	leaf="$(basename "$PLUGINS_DIR")"
+	if [ "$leaf" != "$PREPARED_NAME" ] && is_legacy_name "$leaf"; then
+		PLUGINS_DIR="$(dirname "$PLUGINS_DIR")"
+	fi
+}
+
+# remove_legacy: 以前の名前のフォルダを、**その版自身のアンインストーラで**取り除く
+# （remove_installed と同じ道。削除の安全弁はアンインストーラが持つ）。取り除けずに殻が
+# 残ったら失敗にする——新しい版を入れると同じ拡張が 2 つ読み込まれるため、以前の版を
+# 動くまま残すほうがよい。
+remove_legacy() { # new-name -> 0 on success
+	local name="$1" root legacy dir
+	root="$PLUGINS_DIR"
+	[ "$(basename "$root")" != "$name" ] || root="$(dirname "$root")"
+	for legacy in $VW_LEGACY_NAMES; do
+		[ "$legacy" != "$name" ] || continue
+		dir="$root/$legacy"
+		[ -d "$dir" ] || continue
+		say "以前の名前（${legacy}）の版を取り除きます…"
+		remove_installed "$dir" "$legacy"
+		if [ -e "$dir/${legacy}${VW_SHELL_EXT}" ]; then
+			fail "以前の名前の版（$dir）を取り除けませんでした。"
+			return 1
+		fi
+		# 空になっていればフォルダも片付ける（中身があれば rmdir は何も消さない）。
+		rmdir "$dir" 2>/dev/null || true
 	done
 	return 0
 }
@@ -546,7 +619,8 @@ main() {
 	trap "rm -rf '$TMP_ROOT'" EXIT
 
 	local ok=1
-	if check_target_version && prepare_source && install_tree "$PREPARED_DIR" "$PREPARED_NAME"; then
+	if check_target_version && prepare_source && adopt_renamed "$PREPARED_DIR" &&
+		install_tree "$PREPARED_DIR" "$PREPARED_NAME"; then
 		ok=0
 	fi
 

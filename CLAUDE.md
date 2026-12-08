@@ -8,16 +8,22 @@
 
 ## このリポジトリについて
 
-**構造設計に使う機能をまとめて収める**、VectorWorks 2026 用の **C++ SDK 製ネイティブ
-プラグイン**です。表示名は**みんなの構造設計支援**、ファイル名・フォルダ名は
-`min-nano_structure`（本番のリリースも PR のプレリリース（dev ビルド）も同じ名前で、タグで区別する。
-`docs/development/auto-update/channels.md`）。**機能ごとにプラグインを分けず、この 1 つへ
-コマンドと PIO を追加していきます。**
+**ホームズ君構造EX の IFC を取り込む単機能のツール**として公開している、VectorWorks 2026 用の
+**C++ SDK 製ネイティブプラグイン**です。表示名は**みんなの IFC 取り込み**、ファイル名・フォルダ名は
+`min-nano-ifc-import`（本番のリリースも PR のプレリリース（dev ビルド）も同じ名前で、タグで区別する。
+`docs/development/auto-update/channels.md`）。M23 で「構造設計の機能をまとめる
+`min-nano_structure`（みんなの構造設計支援）」へ改名したが、M47 で単機能のツールへ戻した
+（`docs/dev-notes/milestones/m47-rename-ifc-import.md`）。**取り込みと関係の無い機能は別の
+プラグインにする。**
+
+**ホームズ君構造EX はインテグラル社の製品で、本ツールは非公式である。** 名前には自前の名前を
+先に置き、製品名は「ホームズ君構造EX 対応」のように説明として使うだけにする。README と配布物
+（`NOTICE`）の商標・非公式の注記を消さない。
 
 | 入口 | 種類 | 概要 |
 | --- | --- | --- |
 | IFC (ホームズ君) 取り込み… | メニュー | **ホームズ君構造EX** の木造軸組 IFC をパースし、ネイティブオブジェクトへ変換して配置する（主機能） |
-| アップデータを確認 (みんなの構造設計支援) | メニュー | 新しいビルドの確認と入れ替え |
+| アップデータを確認 (みんなの IFC 取り込み) | メニュー | 新しいビルドの確認と入れ替え |
 | 柱記号 / 耐力壁 | PIO | 取り込みが置くプラグインオブジェクト |
 | `ifc_summary` / `import_ifc` | CLI のツール | cli（vw2026）が `CallPluginLibrary` で呼ぶ関数ライブラリ（`docs/dev-notes/design/cli-provider.md`） |
 
@@ -103,6 +109,10 @@
    **もう 1 か所は回帰テストのスクリプト（`scripts/regression/regress.py`）**で、CLI の `close`
    （保存されていない変更を捨てる）を、自分がテンプレートから開いた名称未設定の図面 1 枚にだけ
    使う（`pick_new_document`。`scripts/regression/test_regress.py` が押さえる）。
+   **インストーラ（`scripts/vw-install.*`）は以前の名前（`min-nano_structure`）の版を消す**が、
+   消すのはその版自身のアンインストーラで、インストーラ自身が消すのは、Windows で退避された
+   以前の名前のフォルダの直下の `*.old-*` と、空になったそのフォルダだけ（M47。
+   `tests/vw-install.test.sh` / `tests/vw-install.Tests.ps1` が押さえる）。
 
 ## アーキテクチャ: 2 フェーズ分離
 
@@ -436,4 +446,4 @@ run は PR の CI ではないので、どちらもスクリプトで待つ）�
 ## ビルド・リント・リリース
 
 ローカルビルド（`VW_SDK_DIR`）・dual build（`VW_DEV_BUILD`）・テストとカバレッジ・lint・CI と
-リリース・自動アップデートは `docs/DEVELOPMENT.md`（目次）から。プラグイン名は `min-nano_structure`。
+リリース・自動アップデートは `docs/DEVELOPMENT.md`（目次）から。プラグイン名は `min-nano-ifc-import`。

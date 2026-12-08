@@ -16,7 +16,7 @@
 #include "PayloadSession.h"
 
 // Identifier used by Vectorworks to locate this plug-in's resources (.vwr) at
-// run time. Must match the base name of the packaged .vwr ("min-nano_structure.vwr",
+// run time. Must match the base name of the packaged .vwr ("min-nano-ifc-import.vwr",
 // the same for the release and the prerelease builds). See BuildConfig.h.
 const char* DefaultPluginVWRIdentifier()
 {

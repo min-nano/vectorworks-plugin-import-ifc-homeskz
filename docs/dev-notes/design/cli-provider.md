@@ -110,20 +110,20 @@ PR のプレリリース（dev ビルド）を「アップデータを確認」�
    `vw2026 uninstall` がこのフォルダを消さないよう、記録の形を持たない `{}` にする）。
 
    ```bash
-   echo '{}' > "$HOME/Library/Application Support/Vectorworks/2026/Plug-Ins/min-nano_structure/vw2026-install.json"
+   echo '{}' > "$HOME/Library/Application Support/Vectorworks/2026/Plug-Ins/min-nano-ifc-import/vw2026-install.json"
    vw2026 tools
-   # {"tools":[…,{"name":"min-nano_structure.ifc_summary",…},{"name":"min-nano_structure.import_ifc",…}],
-   #  "providers":[{"name":"min-nano_structure","state":"listed"}]}
+   # {"tools":[…,{"name":"min-nano-ifc-import.ifc_summary",…},{"name":"min-nano-ifc-import.import_ifc",…}],
+   #  "providers":[{"name":"min-nano-ifc-import","state":"listed"}]}
    ```
 
-   Windows は `%APPDATA%\Nemetschek\Vectorworks\2026\Plug-Ins\min-nano_structure\vw2026-install.json`。
+   Windows は `%APPDATA%\Nemetschek\Vectorworks\2026\Plug-Ins\min-nano-ifc-import\vw2026-install.json`。
    本プラグインを更新するとフォルダごと置き換わるので、そのたびに置き直す。
 2. 図面に触れないツールを呼ぶ（占有は要らない）。
 
    ```bash
-   vw2026 call min-nano_structure.ifc_summary '{"ifc":"/path/to/tests/fixtures/伏図次郎【2階】.ifc"}'
+   vw2026 call min-nano-ifc-import.ifc_summary '{"ifc":"/path/to/tests/fixtures/伏図次郎【2階】.ifc"}'
    # {"out":{"summary":"{\"entities\":…,\"commands\":…,\"elements\":[…]}"}}
-   vw2026 call min-nano_structure.ifc_summary '{"ifc":"/no/such.ifc"}'
+   vw2026 call min-nano-ifc-import.ifc_summary '{"ifc":"/no/such.ifc"}'
    # 終了コード 22。{"code":"invalid_args",…,"detail":{"reason":"ifc_missing"}}
    ```
 
@@ -133,8 +133,8 @@ PR のプレリリース（dev ビルド）を「アップデータを確認」�
    ```bash
    vw2026 session start
    # {"session":"…"}
-   vw2026 call --session … --timeout 300 min-nano_structure.import_ifc '{"ifc":"/path/to/伏図次郎【2階】.ifc"}'
-   # {"out":{"drawn":…,"log":"…/min-nano_structure.log"}}
+   vw2026 call --session … --timeout 300 min-nano-ifc-import.import_ifc '{"ifc":"/path/to/伏図次郎【2階】.ifc"}'
+   # {"out":{"drawn":…,"log":"…/min-nano-ifc-import.log"}}
    vw2026 session end --session …
    ```
 

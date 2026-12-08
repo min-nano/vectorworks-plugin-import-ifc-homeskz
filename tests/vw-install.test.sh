@@ -306,20 +306,20 @@ cat >"$REL_JSON" <<'JSON'
   "assets": [
     { "name": "notes.txt",
       "browser_download_url": "https://example.test/dl/notes.txt" },
-    { "name": "min-nano_structure.vwlibrary.zip",
-      "browser_download_url": "https://example.test/dl/min-nano_structure.vwlibrary.zip" }
+    { "name": "min-nano-ifc-import.vwlibrary.zip",
+      "browser_download_url": "https://example.test/dl/min-nano-ifc-import.vwlibrary.zip" }
   ]
 }
 JSON
 
 t "release_zip finds the asset by exact plug-in name"
-check_eq "$(RUN release_zip "$REL_JSON" "min-nano_structure")" \
-	"$(printf 'https://example.test/dl/min-nano_structure.vwlibrary.zip\tmin-nano_structure')" \
+check_eq "$(RUN release_zip "$REL_JSON" "min-nano-ifc-import")" \
+	"$(printf 'https://example.test/dl/min-nano-ifc-import.vwlibrary.zip\tmin-nano-ifc-import')" \
 	"exact match wins"
 
 t "release_zip falls back to any *.vwlibrary.zip and reports its plug-in name"
 check_eq "$(RUN release_zip "$REL_JSON" "")" \
-	"$(printf 'https://example.test/dl/min-nano_structure.vwlibrary.zip\tmin-nano_structure')" \
+	"$(printf 'https://example.test/dl/min-nano-ifc-import.vwlibrary.zip\tmin-nano-ifc-import')" \
 	"suffix match yields url + name"
 
 t "release_zip returns nothing when the release carries no distribution zip"
@@ -336,30 +336,30 @@ BOTH_JSON="$WORK/both-versions.json"
 cat >"$BOTH_JSON" <<'JSON'
 {
   "assets": [
-    { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+    { "name": "min-nano-ifc-import.vwlibrary-vw2025.zip",
       "browser_download_url": "https://example.test/dl/vw2025.zip" },
-    { "name": "min-nano_structure.vwlibrary.zip",
+    { "name": "min-nano-ifc-import.vwlibrary.zip",
       "browser_download_url": "https://example.test/dl/vw2026.zip" }
   ]
 }
 JSON
 ONLY2025_JSON="$WORK/only-2025.json"
 cat >"$ONLY2025_JSON" <<'JSON'
-{ "assets": [ { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+{ "assets": [ { "name": "min-nano-ifc-import.vwlibrary-vw2025.zip",
                 "browser_download_url": "https://example.test/dl/vw2025.zip" } ] }
 JSON
 
 t "release_zip picks the untagged asset for 2026"
 check_eq "$(TARGET_VERSION=2026 RUN release_zip "$BOTH_JSON" "")" \
-	"$(printf 'https://example.test/dl/vw2026.zip\tmin-nano_structure')" "2026 -> untagged"
+	"$(printf 'https://example.test/dl/vw2026.zip\tmin-nano-ifc-import')" "2026 -> untagged"
 check_eq "$(TARGET_VERSION=2026 RUN release_zip "$ONLY2025_JSON" "" || true)" "" \
 	"2026 never picks the 2025 asset"
 
 t "release_zip picks the version-tagged asset for 2025 and reports the plug-in name"
 check_eq "$(TARGET_VERSION=2025 RUN release_zip "$BOTH_JSON" "")" \
-	"$(printf 'https://example.test/dl/vw2025.zip\tmin-nano_structure')" "suffix match, 2025"
-check_eq "$(TARGET_VERSION=2025 RUN release_zip "$BOTH_JSON" "min-nano_structure")" \
-	"$(printf 'https://example.test/dl/vw2025.zip\tmin-nano_structure')" "exact match, 2025"
+	"$(printf 'https://example.test/dl/vw2025.zip\tmin-nano-ifc-import')" "suffix match, 2025"
+check_eq "$(TARGET_VERSION=2025 RUN release_zip "$BOTH_JSON" "min-nano-ifc-import")" \
+	"$(printf 'https://example.test/dl/vw2025.zip\tmin-nano-ifc-import')" "exact match, 2025"
 check_eq "$(TARGET_VERSION=2025 RUN release_zip "$REL_JSON" "" || true)" "" \
 	"2025 never falls back to the 2026 asset"
 
@@ -441,6 +441,71 @@ t "main --machine tolerates options it does not know"
 dest="$WORK/plugins-machine-future"
 out="$(RUN main --machine --zip "$ZIP" --plugins-dir "$dest" --a-future-option 42 --a-future-flag)"
 check_eq "$out" "ok" "unknown options do not stop the install"
+
+# ===========================================================================
+# 改名（M47。min-nano_structure → min-nano-ifc-import）— **インストール済みの古い殻と
+# アップデータは以前の名前しか知らない。** 古い殻は `--name min-nano_structure` と、自分の
+# 読み込まれたフォルダ（`<Plug-Ins>/min-nano_structure`）を渡してくる。新しい名前で入り、
+# 以前の名前のフォルダは取り除かれなければならない（両方残ると同じ拡張が 2 つ読み込まれる）。
+# ===========================================================================
+LEGACY="min-nano_structure"
+NEW="min-nano-ifc-import"
+rename_src="$WORK/tree-renamed"
+mkdir -p "$rename_src"
+make_tree "$rename_src" "$NEW"
+
+# make_legacy: 以前の名前で入っている版（本物のアンインストーラ付き）を $1 の下に作る。
+make_legacy() { # plugins-dir
+	mkdir -p "$1/$LEGACY"
+	make_tree "$1/$LEGACY" "$LEGACY"
+	rm -f "$1/$LEGACY/vw-install.sh"
+}
+
+t "an old updater's call (legacy --name and folder) installs under the new name"
+dest="$WORK/plugins-rename"
+make_legacy "$dest"
+out="$(VW_TEST_SHELL_ID="new-shell" RUN main --machine --from "$rename_src" --name "$LEGACY" \
+	--plugins-dir "$dest/$LEGACY")"
+check_contains "$out" "installed-shell=new-shell" "the new shell id is reported"
+check_contains "$out" "ok" "machine mode prints ok"
+check_file "$dest/$NEW/$NEW.vwlibrary/Contents/Info.plist" "the new shell sits in its own folder"
+check_file "$dest/$NEW/$NEW.vwpayload" "the new payload landed"
+check_no_file "$dest/$LEGACY" "the legacy folder is gone"
+check_no_file "$dest/$LEGACY/$NEW" "nothing nested inside the legacy folder"
+
+t "a manual install also removes a legacy folder left in Plug-Ins"
+dest="$WORK/plugins-rename-manual"
+make_legacy "$dest"
+out="$(VW_TEST_SHELL_ID="" RUN main --machine --from "$rename_src" --plugins-dir "$dest")"
+check_eq "$out" "ok" "machine mode prints ok"
+check_file "$dest/$NEW/$NEW.vwpayload" "the new payload landed"
+check_no_file "$dest/$LEGACY" "the legacy folder is gone"
+
+t "the install stops when the legacy release cannot be removed"
+dest="$WORK/plugins-rename-stuck"
+make_legacy "$dest"
+# アンインストーラが無い版は取り除けない（取り除く段は削除の安全弁をアンインストーラに委ねる）。
+rm -f "$dest/$LEGACY/vw-uninstall.sh"
+out="$(RUN main --machine --from "$rename_src" --name "$LEGACY" --plugins-dir "$dest/$LEGACY")"
+check_contains "$out" "error=" "failure is reported"
+check_not_contains "$out" "ok" "no ok line on failure"
+check_file "$dest/$LEGACY/$LEGACY.vwlibrary/Contents/Info.plist" "the legacy release keeps working"
+check_no_file "$dest/$NEW" "the new release is not placed next to it"
+
+t "a legacy-named archive (an older release) still installs under its own name"
+legacy_src="$WORK/tree-legacy"
+mkdir -p "$legacy_src"
+make_tree "$legacy_src" "$LEGACY"
+dest="$WORK/plugins-legacy-archive"
+out="$(VW_TEST_SHELL_ID="" RUN main --machine --from "$legacy_src" --name "$LEGACY" --plugins-dir "$dest")"
+check_eq "$out" "ok" "machine mode prints ok"
+check_file "$dest/$LEGACY/$LEGACY.vwpayload" "installed under the legacy name"
+
+t "a non-legacy --name that the archive lacks is still refused"
+dest="$WORK/plugins-rename-wrong"
+out="$(RUN main --machine --from "$rename_src" --name "SomethingElse" --plugins-dir "$dest")"
+check_contains "$out" "error=" "a mismatched archive is still an error"
+check_no_file "$dest/$NEW" "nothing is placed"
 
 # ===========================================================================
 echo "---------------------------------------------------------------"
