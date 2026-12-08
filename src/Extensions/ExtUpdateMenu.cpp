@@ -20,7 +20,7 @@ namespace HomeskzIfcImport
 		// Description of the menu command. The SResString entries ({resource,
 		// identifier}) point at strings in the plug-in's .vwr resource file
 		// (PLUGIN_VWR_ID in BuildConfig.h). stable と dev は同じプラグインなので、
-		// 名前も同じ（「…(みんなの構造設計支援)」）。
+		// 名前も同じ（「…(みんなの IFC 取り込み)」）。
 		//
 		// カテゴリは取り込みコマンドと**同じ "category"**（＝プラグイン名）を引く。
 		// このプラグインのコマンドはワークスペースの中で 1 か所にまとまっているのが

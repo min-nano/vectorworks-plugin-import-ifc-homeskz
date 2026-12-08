@@ -1,17 +1,17 @@
 cmake_minimum_required(VERSION 3.20)
 
 #
-# みんなの構造設計支援 (min-nano_structure) - a Vectorworks 2026 plug-in for
+# みんなの IFC 取り込み (min-nano-ifc-import) - a Vectorworks 2026 plug-in for
 # structural design work; today it imports ホームズ君構造EX IFC files.
 #
 # The build produces a loadable plug-in carrying the plug-in's menu commands and
 # PIOs (see README.md). It builds on BOTH platforms Vectorworks 2026 supports,
 # from the same sources:
 #
-#   * macOS   -> "min-nano_structure.vwlibrary" bundle (the .vwr resource lives
+#   * macOS   -> "min-nano-ifc-import.vwlibrary" bundle (the .vwr resource lives
 #                inside the bundle at Contents/Resources).
-#   * Windows -> "min-nano_structure.vlb" (a DLL) with a sibling
-#                "min-nano_structure.vwr" resource file next to it, as the SDK
+#   * Windows -> "min-nano-ifc-import.vlb" (a DLL) with a sibling
+#                "min-nano-ifc-import.vwr" resource file next to it, as the SDK
 #                expects on Windows.
 #
 # The plug-in identifiers (target, output name, bundle id, menu category) are
@@ -107,7 +107,7 @@ option(VW_ENABLE_SANITIZERS "Build/run the tests under AddressSanitizer + UBSan"
 
 # Which build kind(s) to build: "stable", "dev", or "both".
 #
-# **There is one plug-in** ("min-nano_structure"): the same name, universal names,
+# **There is one plug-in** ("min-nano-ifc-import"): the same name, universal names,
 # UUIDs and bundle id for every build. main publishes a release and a pull request
 # publishes a prerelease, told apart only by the release tag
 # (docs/development/auto-update/channels.md). The two kinds differ only by the
@@ -791,7 +791,7 @@ if(VW_BUILD_PLUGIN)
 	endif()
 
 	if(VW_BUILD_CHANNEL STREQUAL "stable" OR VW_BUILD_CHANNEL STREQUAL "both")
-		add_vw_plugin(MinNanoStructure "min-nano_structure" "io.github.min-nano.structure" "stable")
+		add_vw_plugin(MinNanoStructure "min-nano-ifc-import" "io.github.min-nano.ifc-import" "stable")
 	endif()
 	if(VW_BUILD_CHANNEL STREQUAL "dev" OR VW_BUILD_CHANNEL STREQUAL "both")
 		set(_vw_dev_output_dir "")
@@ -800,8 +800,8 @@ if(VW_BUILD_PLUGIN)
 		endif()
 		add_vw_plugin(
 			MinNanoStructureDev
-			"min-nano_structure"
-			"io.github.min-nano.structure"
+			"min-nano-ifc-import"
+			"io.github.min-nano.ifc-import"
 			"dev"
 			DEV
 			OUTPUT_DIR

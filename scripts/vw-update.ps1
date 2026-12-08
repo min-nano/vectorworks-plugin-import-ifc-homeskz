@@ -1,5 +1,5 @@
 ﻿<#
-    vw-update.ps1 — download the latest CI build of the min-nano_structure Vectorworks
+    vw-update.ps1 — download the latest CI build of the min-nano-ifc-import Vectorworks
     plug-in and install it into your Vectorworks Plug-Ins folder (Windows; 2026, or
     2025 with VW_TARGET_VERSION=2025 — see "Overridable via environment" below).
 
@@ -8,7 +8,7 @@
     "<name>.vwr" resource, so this script installs those flat files rather than a
     macOS ".vwlibrary" bundle.
 
-    One plug-in ("min-nano_structure.vlb"), two kinds of build that replace each
+    One plug-in ("min-nano-ifc-import.vlb"), two kinds of build that replace each
     other (docs/development/auto-update/channels.md):
 
       stable  -> the latest release (GitHub's "latest": the newest build of main,
@@ -477,7 +477,7 @@ function Get-DevBuildList($rels) {
         # scripts/dev-tag.sh の形だけを開発版ビルドとする（以前の転がりタグ dev-<branch> は、
         # 別の名前の開発版プラグイン min-nano_structureDev を配っていたので入れない）。
         if ($rel.tag_name -cnotmatch '^dev-(.*-)?[0-9]+-[0-9a-f]{7}$') { continue }
-        $url = Get-PluginZipUrl $rel 'min-nano_structure'
+        $url = Get-PluginZipUrl $rel 'min-nano-ifc-import'
         if (-not $url) { continue }
         $name = if ($rel.name) { $rel.name } else { $rel.tag_name }
         $branch = Get-ReleaseBranch $rel
@@ -522,7 +522,7 @@ function Invoke-QStable {
     catch { Write-Output ('error=' + (Get-ApiError '最新のリリースを取得できませんでした。')); return }
 
     $latestFull = $rel.target_commitish
-    $url = Get-PluginZipUrl $rel 'min-nano_structure'
+    $url = Get-PluginZipUrl $rel 'min-nano-ifc-import'
     if (-not $latestFull) { Write-Output 'error=最新のリリースの情報が不完全です。'; return }
     # 自分の版向けのアセットが無い（2025 用を載せる前のリリースなど）。別の版のものは
     # 選ばない（Get-PluginZipUrl）ので、ここで止めて理由を伝える。
@@ -531,7 +531,7 @@ function Invoke-QStable {
         return
     }
 
-    Write-Output ("installed=" + (Get-InstalledCommit 'min-nano_structure'))
+    Write-Output ("installed=" + (Get-InstalledCommit 'min-nano-ifc-import'))
     Write-Output ("latest=" + (Get-Short $latestFull))
     Write-Output ("url=" + $url)
 }
@@ -540,8 +540,8 @@ function Invoke-QDev {
     try { $rels = Get-ReleaseList }
     catch { Write-Output ('error=' + (Get-ApiError 'リリース一覧を取得できませんでした。')); return }
 
-    Write-Output ("installed=" + (Get-InstalledCommit 'min-nano_structure'))
-    Write-Output ("installed-branch=" + (Get-InstalledBranch 'min-nano_structure'))
+    Write-Output ("installed=" + (Get-InstalledCommit 'min-nano-ifc-import'))
+    Write-Output ("installed-branch=" + (Get-InstalledBranch 'min-nano-ifc-import'))
 
     foreach ($b in (Get-DevBuildList $rels)) {
         Write-Output ("build`t" + $b.Commit + "`t" + $b.Name + "`t" + $b.Url + "`t" + $b.Branch)
@@ -577,12 +577,12 @@ function Invoke-Stable {
     try { $rel = Invoke-GH 'releases/latest' }
     catch { Write-Host ('エラー: ' + (Get-ApiError '最新のリリースを取得できませんでした。')) -ForegroundColor Red; return }
 
-    $url = Get-PluginZipUrl $rel 'min-nano_structure'
+    $url = Get-PluginZipUrl $rel 'min-nano-ifc-import'
     $latest = Get-Short $rel.target_commitish
     if (-not $latest) { Write-Host 'エラー: 安定版リリースの情報が不完全です。' -ForegroundColor Red; return }
     if (-not $url) { Write-Host "エラー: 安定版リリースに Vectorworks $VW_TARGET_VERSION 向けのビルドがありません。" -ForegroundColor Red; return }
 
-    $installed = Get-InstalledCommit 'min-nano_structure'
+    $installed = Get-InstalledCommit 'min-nano-ifc-import'
     if ($installed -eq $latest) { Write-Host "既に最新です（build $installed）。"; return }
 
     Write-Host '新しい安定版ビルドがあります。'
@@ -590,7 +590,7 @@ function Invoke-Stable {
     Write-Host "  最新: $latest"
     if ((Read-Host 'インストールしますか？ [y/N]') -notmatch '^[yY]') { Write-Host 'スキップしました。'; return }
 
-    if (Install-Build $url 'min-nano_structure') {
+    if (Install-Build $url 'min-nano-ifc-import') {
         Write-Host '更新しました。反映するには Vectorworks を再起動してください。' -ForegroundColor Green
     }
     else { Write-Host ("更新に失敗しました: " + $script:LastError) -ForegroundColor Red }
@@ -603,7 +603,7 @@ function Invoke-Dev {
     $builds = Get-DevBuildList $rels
     if ($builds.Count -eq 0) { Write-Host '開発版ビルド (dev-*) がまだありません。対象ブランチを push してビルドを走らせてください。'; return }
 
-    Write-Host ("インストール済み: " + (Get-InstalledCommit 'min-nano_structure'))
+    Write-Host ("インストール済み: " + (Get-InstalledCommit 'min-nano-ifc-import'))
     Write-Host '利用可能な開発版ビルド:'
     for ($i = 0; $i -lt $builds.Count; $i++) {
         Write-Host ("  [{0}] {1} ({2})" -f ($i + 1), $builds[$i].Name, $builds[$i].Commit)
@@ -617,7 +617,7 @@ function Invoke-Dev {
     }
 
     $b = $builds[$n - 1]
-    if (Install-Build $b.Url 'min-nano_structure') {
+    if (Install-Build $b.Url 'min-nano-ifc-import') {
         Write-Host 'インストールしました。反映するには Vectorworks を再起動してください。' -ForegroundColor Green
     }
     else { Write-Host ("インストールに失敗しました: " + $script:LastError) -ForegroundColor Red }

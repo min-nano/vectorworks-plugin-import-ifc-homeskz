@@ -257,7 +257,7 @@ namespace HomeskzIfcImport::draw
 		std::string custom = core::trace::envValue("HOMESKZ_IFC_TRACE");
 		if (!custom.empty())
 			return custom;
-		return core::trace::defaultLogPath("min-nano_structure.log");
+		return core::trace::defaultLogPath("min-nano-ifc-import.log");
 	}
 
 	// 実行中のビルドの素性（診断ログの見出しに出す）。**ここで組み立てるのは、

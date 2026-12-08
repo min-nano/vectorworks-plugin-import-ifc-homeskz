@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# vw-update.sh — download the latest CI build of the min-nano_structure Vectorworks plug-in
+# vw-update.sh — download the latest CI build of the min-nano-ifc-import Vectorworks plug-in
 # and install it into your Vectorworks Plug-Ins folder (2026, or 2025 with
 # VW_TARGET_VERSION=2025 — see "Overridable via environment" below).
 #
-# One plug-in ("min-nano_structure.vwlibrary"), two kinds of build that replace
+# One plug-in ("min-nano-ifc-import.vwlibrary"), two kinds of build that replace
 # each other (docs/development/auto-update/channels.md):
 #
 #   stable  -> the latest release (GitHub's "latest": the newest build of main,
@@ -129,7 +129,7 @@ APPLESCRIPT
 
 die() { # message
 	echo "error: $1" >&2
-	alert "みんなの構造設計支援 アップデート" "エラー: $1"
+	alert "みんなの IFC 取り込み アップデート" "エラー: $1"
 	exit 1
 }
 
@@ -321,7 +321,7 @@ dev_builds() { # file
 			dev-*)
 				name="$(jval "$f" "${i}.name")"
 				commit="$(jval "$f" "${i}.target_commitish")"
-				url="$(plugin_zip_url "$f" "${i}.assets" "min-nano_structure" || true)"
+				url="$(plugin_zip_url "$f" "${i}.assets" "min-nano-ifc-import" || true)"
 				branch="$(release_branch "$f" "$i")"
 				[ -n "$name" ] || name="$tag"
 				key="$branch"
@@ -597,7 +597,7 @@ apply_choice() { # choice, zip, name
 	case "$choice" in
 		"更新だけ")
 			install_zip "$zip" "$name"
-			notify "みんなの構造設計支援 アップデート" "更新しました。反映するには Vectorworks を再起動してください。"
+			notify "みんなの IFC 取り込み アップデート" "更新しました。反映するには Vectorworks を再起動してください。"
 			;;
 		*)
 			echo "skipped."
@@ -613,20 +613,20 @@ update_stable() {
 		|| die "$(api_error "最新のリリースを取得できませんでした。")"
 	local f="$VW_API_FILE"
 	local latest_full; latest_full="$(jval "$f" target_commitish)"
-	local url; url="$(plugin_zip_url "$f" "assets" "min-nano_structure" || true)"
+	local url; url="$(plugin_zip_url "$f" "assets" "min-nano-ifc-import" || true)"
 	rm -f "$f"
 	[ -n "$latest_full" ] || die "安定版リリースの情報を取得できませんでした。"
 	[ -n "$url" ] || die "安定版リリースに Vectorworks ${VW_TARGET_VERSION} 向けの配布 zip が見つかりません。"
 
 	local latest="${latest_full:0:7}"
-	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structure)")"
+	local installed; installed="$(installed_commit "$(installed_bundle min-nano-ifc-import)")"
 
 	if [ "$installed" = "$latest" ]; then
-		alert "みんなの構造設計支援 (stable)" "既に最新です（build ${installed}）。"
+		alert "みんなの IFC 取り込み (stable)" "既に最新です（build ${installed}）。"
 		return
 	fi
 
-	local choice; choice="$(ask2 "みんなの構造設計支援 (stable)" "新しい安定版ビルドがあります。
+	local choice; choice="$(ask2 "みんなの IFC 取り込み (stable)" "新しい安定版ビルドがあります。
 インストール済み: ${installed}
 最新: ${latest}
 
@@ -634,8 +634,8 @@ update_stable() {
 	[ "$choice" != "更新しない" ] || { echo "skipped."; return; }
 
 	local tmp; tmp="$(mktemp -d)"
-	download "$url" "$tmp/min-nano_structure.vwlibrary.zip" || die "安定版アセットのダウンロードに失敗しました。"
-	apply_choice "$choice" "$tmp/min-nano_structure.vwlibrary.zip" "min-nano_structure"
+	download "$url" "$tmp/min-nano-ifc-import.vwlibrary.zip" || die "安定版アセットのダウンロードに失敗しました。"
+	apply_choice "$choice" "$tmp/min-nano-ifc-import.vwlibrary.zip" "min-nano-ifc-import"
 	rm -rf "$tmp"
 }
 
@@ -667,13 +667,13 @@ update_dev() {
 
 	local url2="${urls[$idx]}" latest="${commits[$idx]:0:7}"
 	[ -n "$url2" ] || die "選択したビルドに Vectorworks ${VW_TARGET_VERSION} 向けの配布 zip が見つかりません。"
-	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structure)")"
+	local installed; installed="$(installed_commit "$(installed_bundle min-nano-ifc-import)")"
 
 	local same_note=""
 	[ "$installed" = "$latest" ] && same_note="（このビルドは既にインストール済みです）
 "
 
-	local choice; choice="$(ask2 "みんなの構造設計支援 (dev)" "${chosen_name}
+	local choice; choice="$(ask2 "みんなの IFC 取り込み (dev)" "${chosen_name}
 ${same_note}インストール済み: ${installed}
 選択したビルド: ${latest}
 
@@ -681,8 +681,8 @@ ${same_note}インストール済み: ${installed}
 	[ "$choice" != "更新しない" ] || { echo "skipped."; return; }
 
 	local tmp; tmp="$(mktemp -d)"
-	download "$url2" "$tmp/min-nano_structure.vwlibrary.zip" || die "開発版アセットのダウンロードに失敗しました。"
-	apply_choice "$choice" "$tmp/min-nano_structure.vwlibrary.zip" "min-nano_structure"
+	download "$url2" "$tmp/min-nano-ifc-import.vwlibrary.zip" || die "開発版アセットのダウンロードに失敗しました。"
+	apply_choice "$choice" "$tmp/min-nano-ifc-import.vwlibrary.zip" "min-nano-ifc-import"
 	rm -rf "$tmp"
 }
 
@@ -703,7 +703,7 @@ q_stable() {
 		|| { echo "error=$(api_error "最新のリリースを取得できませんでした。")"; return 0; }
 	local f="$VW_API_FILE"
 	local latest_full; latest_full="$(jval "$f" target_commitish)"
-	local url; url="$(plugin_zip_url "$f" "assets" "min-nano_structure" || true)"
+	local url; url="$(plugin_zip_url "$f" "assets" "min-nano-ifc-import" || true)"
 	rm -f "$f"
 	if [ -z "$latest_full" ]; then
 		echo "error=最新のリリースの情報が不完全です。"; return 0
@@ -714,7 +714,7 @@ q_stable() {
 		echo "error=最新のリリースに Vectorworks ${VW_TARGET_VERSION} 向けのビルドがありません。"
 		return 0
 	fi
-	local installed; installed="$(installed_commit "$(installed_bundle min-nano_structure)")"
+	local installed; installed="$(installed_commit "$(installed_bundle min-nano-ifc-import)")"
 	echo "installed=${installed}"
 	echo "latest=${latest_full:0:7}"
 	echo "url=${url}"
@@ -731,7 +731,7 @@ q_dev() {
 	local f; f="$(mktemp)"
 	dev_build_list "$f" \
 		|| { rm -f "$f"; echo "error=$(api_error "リリース一覧を取得できませんでした。")"; return 0; }
-	local bundle; bundle="$(installed_bundle min-nano_structure)"
+	local bundle; bundle="$(installed_bundle min-nano-ifc-import)"
 	echo "installed=$(installed_commit "$bundle")"
 	echo "installed-branch=$(installed_branch "$bundle")"
 

@@ -223,21 +223,21 @@ $Release = @'
 {
   "assets": [
     { "name": "notes.txt", "browser_download_url": "https://example.test/dl/notes.txt" },
-    { "name": "min-nano_structure.vlb.zip",
-      "browser_download_url": "https://example.test/dl/min-nano_structure.vlb.zip" }
+    { "name": "min-nano-ifc-import.vlb.zip",
+      "browser_download_url": "https://example.test/dl/min-nano-ifc-import.vlb.zip" }
   ]
 }
 '@ | ConvertFrom-Json
 
 T 'Get-ReleaseZip finds the asset by exact plug-in name'
-$hit = Get-ReleaseZip $Release 'min-nano_structure'
-CheckEq $hit.Url 'https://example.test/dl/min-nano_structure.vlb.zip' 'exact match wins'
-CheckEq $hit.Name 'min-nano_structure' 'reports the plug-in name'
+$hit = Get-ReleaseZip $Release 'min-nano-ifc-import'
+CheckEq $hit.Url 'https://example.test/dl/min-nano-ifc-import.vlb.zip' 'exact match wins'
+CheckEq $hit.Name 'min-nano-ifc-import' 'reports the plug-in name'
 
 T 'Get-ReleaseZip falls back to any *.vlb.zip and reports its plug-in name'
 $hit = Get-ReleaseZip $Release ''
-CheckEq $hit.Url 'https://example.test/dl/min-nano_structure.vlb.zip' 'suffix match yields the url'
-CheckEq $hit.Name 'min-nano_structure' 'name comes off the asset name'
+CheckEq $hit.Url 'https://example.test/dl/min-nano-ifc-import.vlb.zip' 'suffix match yields the url'
+CheckEq $hit.Name 'min-nano-ifc-import' 'name comes off the asset name'
 
 # 版ごとのアセット（docs/development/auto-update/versions.md）。2025 用は
 # `<name>.vlb-vw2025.zip` で並び、**-Vw 2025 のときだけ**選ぶ。2025 のときに 2026 用へ倒さず、
@@ -245,14 +245,14 @@ CheckEq $hit.Name 'min-nano_structure' 'name comes off the asset name'
 $ReleaseBoth = @'
 {
   "assets": [
-    { "name": "min-nano_structure.vlb-vw2025.zip",
+    { "name": "min-nano-ifc-import.vlb-vw2025.zip",
       "browser_download_url": "https://example.test/dl/vw2025.zip" },
-    { "name": "min-nano_structure.vlb.zip",
+    { "name": "min-nano-ifc-import.vlb.zip",
       "browser_download_url": "https://example.test/dl/vw2026.zip" }
   ]
 }
 '@ | ConvertFrom-Json
-$ReleaseOnly2025 = '{ "assets": [ { "name": "min-nano_structure.vlb-vw2025.zip", "browser_download_url": "https://example.test/dl/vw2025.zip" } ] }' | ConvertFrom-Json
+$ReleaseOnly2025 = '{ "assets": [ { "name": "min-nano-ifc-import.vlb-vw2025.zip", "browser_download_url": "https://example.test/dl/vw2025.zip" } ] }' | ConvertFrom-Json
 
 T 'Get-ReleaseZip picks the untagged asset for 2026 and never the 2025 one'
 $script:TargetVersion = '2026'
@@ -263,8 +263,8 @@ T 'Get-ReleaseZip picks the version-tagged asset for 2025 and reports the plug-i
 $script:TargetVersion = '2025'
 $hit = Get-ReleaseZip $ReleaseBoth ''
 CheckEq $hit.Url 'https://example.test/dl/vw2025.zip' 'suffix match, 2025'
-CheckEq $hit.Name 'min-nano_structure' 'name comes off the versioned asset name'
-CheckEq (Get-ReleaseZip $ReleaseBoth 'min-nano_structure').Url 'https://example.test/dl/vw2025.zip' 'exact match, 2025'
+CheckEq $hit.Name 'min-nano-ifc-import' 'name comes off the versioned asset name'
+CheckEq (Get-ReleaseZip $ReleaseBoth 'min-nano-ifc-import').Url 'https://example.test/dl/vw2025.zip' 'exact match, 2025'
 CheckEq (Get-ReleaseZip $Release '') $null '2025 never falls back to the 2026 asset'
 $script:TargetVersion = '2026'
 
@@ -310,6 +310,84 @@ CheckEq $opt.From 'd' '-From'
 CheckEq $opt.Zip 'z' '-Zip'
 CheckEq $opt.Url 'u' '-Url'
 CheckEq $opt.Tag 't' '-Tag'
+
+# ===========================================================================
+# 改名（M47。min-nano_structure → min-nano-ifc-import）— **インストール済みの古い殻と
+# アップデータは以前の名前しか知らない。** 古い殻は -Name min-nano_structure と、自分の
+# 読み込まれたフォルダ（<Plug-Ins>\min-nano_structure）を渡してくる。新しい名前で入り、
+# 以前の名前のフォルダは取り除かれなければならない（両方残ると同じ拡張が 2 つ読み込まれる）。
+# ===========================================================================
+$Legacy = 'min-nano_structure'
+$New = 'min-nano-ifc-import'
+$renameSrc = Join-Path $Work 'tree-renamed'
+New-Tree $renameSrc $New
+
+function New-Legacy([string] $plugins) {
+    $dir = Join-Path $plugins $Legacy
+    New-Tree $dir $Legacy
+    Remove-Item -LiteralPath (Join-Path $dir 'vw-install.ps1') -Force
+    return $dir
+}
+
+T "an old updater's call (legacy -Name and folder) installs under the new name"
+$plugins = Join-Path $Work 'plugins-rename'
+$legacyDir = New-Legacy $plugins
+$script:PluginsDir = $legacyDir
+$picked = Use-RenamedName $renameSrc $Legacy
+CheckEq $picked $New 'the archive name is used'
+CheckEq $script:PluginsDir $plugins 'the legacy folder is not used as the destination'
+CheckEq (Install-Tree $renameSrc $picked) $true 'Install-Tree succeeds'
+CheckPath (Join-Path (Join-Path $plugins $New) "$New.vlb") 'the new shell sits in its own folder'
+CheckNoPath $legacyDir 'the legacy folder is gone'
+
+T 'a manual install also removes a legacy folder left in Plug-Ins'
+$plugins = Join-Path $Work 'plugins-rename-manual'
+$legacyDir = New-Legacy $plugins
+$script:PluginsDir = $plugins
+$picked = Use-RenamedName $renameSrc $New
+CheckEq $picked $New 'the new name stays'
+CheckEq (Install-Tree $renameSrc $picked) $true 'Install-Tree succeeds'
+CheckNoPath $legacyDir 'the legacy folder is gone'
+
+T 'the install stops when the legacy release cannot be removed'
+$plugins = Join-Path $Work 'plugins-rename-stuck'
+$legacyDir = New-Legacy $plugins
+# アンインストーラが無い版は取り除けない（削除の安全弁はアンインストーラに委ねる）。
+Remove-Item -LiteralPath (Join-Path $legacyDir 'vw-uninstall.ps1') -Force
+$script:PluginsDir = $legacyDir
+$picked = Use-RenamedName $renameSrc $Legacy
+CheckEq (Install-Tree $renameSrc $picked) $false 'Install-Tree fails'
+CheckPath (Join-Path $legacyDir "$Legacy.vlb") 'the legacy release keeps working'
+CheckNoPath (Join-Path $plugins $New) 'the new release is not placed next to it'
+
+T 'leftovers of a legacy shell that Vectorworks held are cleaned up later'
+# Vectorworks が読み込んでいた殻は、アンインストーラが退避（*.old-*）するだけで残る。
+$plugins = Join-Path $Work 'plugins-rename-leftover'
+$legacyDir = Join-Path $plugins $Legacy
+New-Item -ItemType Directory -Force -Path $legacyDir | Out-Null
+Set-Content -LiteralPath (Join-Path $legacyDir "$Legacy.vlb.old-abc123") -Value 'dll' -NoNewline
+$script:PluginsDir = $plugins
+CheckEq (Install-Tree $renameSrc $New) $true 'Install-Tree succeeds'
+CheckNoPath $legacyDir 'the emptied legacy folder is gone'
+
+T 'a legacy folder with other content is kept'
+$plugins = Join-Path $Work 'plugins-rename-keep'
+$legacyDir = Join-Path $plugins $Legacy
+New-Item -ItemType Directory -Force -Path $legacyDir | Out-Null
+Set-Content -LiteralPath (Join-Path $legacyDir 'notes.txt') -Value 'mine' -NoNewline
+$script:PluginsDir = $plugins
+CheckEq (Install-Tree $renameSrc $New) $true 'Install-Tree succeeds'
+CheckPath (Join-Path $legacyDir 'notes.txt') 'a file that is not a leftover stays'
+
+T 'a legacy-named archive (an older release) keeps its own name'
+$legacySrc = Join-Path $Work 'tree-legacy'
+New-Tree $legacySrc $Legacy
+$script:PluginsDir = Join-Path $Work 'plugins-legacy-archive'
+CheckEq (Use-RenamedName $legacySrc $Legacy) $Legacy 'the legacy name stays'
+
+T 'a non-legacy -Name that the archive lacks is kept (Install-Tree refuses it)'
+$script:PluginsDir = Join-Path $Work 'plugins-rename-wrong'
+CheckEq (Use-RenamedName $renameSrc 'SomethingElse') 'SomethingElse' 'not renamed'
 
 # ===========================================================================
 Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue

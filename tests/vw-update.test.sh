@@ -214,8 +214,8 @@ cat >"$STABLE_JSON" <<'JSON'
 {
   "target_commitish": "abc1234def5678",
   "assets": [
-    { "name": "min-nano_structure.vwlibrary.zip",
-      "browser_download_url": "https://example.test/dl/min-nano_structure.vwlibrary.zip" },
+    { "name": "min-nano-ifc-import.vwlibrary.zip",
+      "browser_download_url": "https://example.test/dl/min-nano-ifc-import.vwlibrary.zip" },
     { "name": "notes.txt",
       "browser_download_url": "https://example.test/dl/notes.txt" }
   ]
@@ -229,18 +229,18 @@ RELEASES_JSON="$WORK/releases.json"
 cat >"$RELEASES_JSON" <<'JSON'
 [
   { "tag_name": "0.0.0-zzz9999", "name": "Stable (zzz9999)", "target_commitish": "zzz9999",
-    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+    "assets": [ { "name": "min-nano-ifc-import.vwlibrary.zip",
                   "browser_download_url": "https://example.test/dl/stable.zip" } ] },
   { "tag_name": "dev-feature-x-12-aaa1111", "name": "Dev: feature/x (aaa1111)", "target_commitish": "aaa1111ccc",
     "body": "channel=dev\nbranch=feature/x\ncommit=aaa1111ccc\n",
-    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+    "assets": [ { "name": "min-nano-ifc-import.vwlibrary.zip",
                   "browser_download_url": "https://example.test/dl/x.zip" } ] },
   { "tag_name": "dev-feature-y-13-bbb2222", "name": "Dev: feature/y (bbb2222)", "target_commitish": "bbb2222ddd",
-    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+    "assets": [ { "name": "min-nano-ifc-import.vwlibrary.zip",
                   "browser_download_url": "https://example.test/dl/y.zip" } ] },
   { "tag_name": "dev-feature-x-12-0011111", "name": "Dev: feature/x (0011111)", "target_commitish": "0011111fff",
     "body": "channel=dev\nbranch=feature/x\ncommit=0011111fff\n",
-    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+    "assets": [ { "name": "min-nano-ifc-import.vwlibrary.zip",
                   "browser_download_url": "https://example.test/dl/x-old.zip" } ] },
   { "tag_name": "dev-14-ccc3333", "name": "Dev: feature/z (ccc3333)", "target_commitish": "ccc3333eee",
     "assets": [ { "name": "unrelated.zip",
@@ -255,7 +255,7 @@ JSON
 export VW_TEST_STABLE_JSON="$STABLE_JSON"
 export VW_TEST_RELEASES_JSON="$RELEASES_JSON"
 
-# Build a real "min-nano_structure.vwlibrary.zip" for the do-install tests, and a
+# Build a real "min-nano-ifc-import.vwlibrary.zip" for the do-install tests, and a
 # malformed one whose top-level dir has the wrong name.
 # 本体（"<name>.vwpayload"）も一緒に入れる——**実際のリリース zip と同じ形**にしないと、
 # 殻だけ入れて本体を入れ漏らす退行を検出できない（src/PayloadAbi.h）。
@@ -270,15 +270,15 @@ build_zip() { # zip-path, bundle-dir-name
 }
 GOOD_ZIP="$WORK/good.zip"
 BAD_ZIP="$WORK/bad.zip"
-build_zip "$GOOD_ZIP" "min-nano_structure.vwlibrary"
+build_zip "$GOOD_ZIP" "min-nano-ifc-import.vwlibrary"
 build_zip "$BAD_ZIP" "WrongName.vwlibrary"
 
 # ===========================================================================
 # asset_url — pick a browser_download_url out of an assets array by file name.
 # ===========================================================================
 t "asset_url finds the matching asset"
-out="$(RUN asset_url "$STABLE_JSON" "assets" "min-nano_structure.vwlibrary.zip")"
-check_eq "$out" "https://example.test/dl/min-nano_structure.vwlibrary.zip" "asset_url returns the URL"
+out="$(RUN asset_url "$STABLE_JSON" "assets" "min-nano-ifc-import.vwlibrary.zip")"
+check_eq "$out" "https://example.test/dl/min-nano-ifc-import.vwlibrary.zip" "asset_url returns the URL"
 
 t "asset_url returns nothing for an unknown asset"
 out="$(RUN asset_url "$STABLE_JSON" "assets" "does-not-exist.zip" || true)"
@@ -305,7 +305,7 @@ t "q_stable reports installed, 7-char latest and the asset url"
 out="$(VW_TEST_INSTALLED=abc1234 RUN q_stable)"
 check_contains "$out" "installed=abc1234" "installed line"
 check_contains "$out" "latest=abc1234" "latest is the 7-char commit prefix"
-check_contains "$out" "url=https://example.test/dl/min-nano_structure.vwlibrary.zip" "url line"
+check_contains "$out" "url=https://example.test/dl/min-nano-ifc-import.vwlibrary.zip" "url line"
 
 t "q_stable reports installed=none when nothing is installed"
 out="$(VW_TEST_INSTALLED=none RUN q_stable)"
@@ -319,7 +319,7 @@ check_not_contains "$out" "latest=" "no latest when offline"
 
 # ===========================================================================
 # q-dev — installed / installed-branch lines + one TSV row per branch: its newest
-# prerelease tagged dev-<slug>-<PR>-<sha> that has a downloadable min-nano_structure asset
+# prerelease tagged dev-<slug>-<PR>-<sha> that has a downloadable min-nano-ifc-import asset
 # (the release, the asset-less dev build and the old rolling dev-<branch> tag are
 # skipped). Each row ends with the branch read from the release body.
 # ===========================================================================
@@ -352,7 +352,7 @@ import json, sys
 def dev(tag, branch, sha, url):
     return {"tag_name": tag, "name": "Dev: %s (%s)" % (branch, sha), "target_commitish": sha + "000",
             "body": "channel=dev\nbranch=%s\n" % branch,
-            "assets": [{"name": "min-nano_structure.vwlibrary.zip", "browser_download_url": url}]}
+            "assets": [{"name": "min-nano-ifc-import.vwlibrary.zip", "browser_download_url": url}]}
 page1 = [dev("dev-feature-x-12-aaa1111", "feature/x", "aaa1111", "https://example.test/dl/x.zip")]
 page1 += [{"tag_name": "0.0.0-%07x" % i, "name": "Stable", "target_commitish": "%07x" % i, "assets": []}
           for i in range(99)]
@@ -440,22 +440,22 @@ t "do_install installs the bundle and prints ok"
 dest="$WORK/plugins-ok"
 mkdir -p "$dest"
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$GOOD_ZIP" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano-ifc-import")"
 check_eq "$out" "ok" "do_install prints ok"
 # **プラグインは自分のフォルダを 1 つ持つ**（<Plug-Ins>/<name>/。scripts/vw-install.sh）。
 # 予備の配置もそこへ入れる——読む側（installed_bundle）と食い違わせないため。
-if [ -f "$dest/min-nano_structure/min-nano_structure.vwlibrary/Contents/Info.plist" ]; then installed=yes; else installed=no; fi
+if [ -f "$dest/min-nano-ifc-import/min-nano-ifc-import.vwlibrary/Contents/Info.plist" ]; then installed=yes; else installed=no; fi
 check_eq "$installed" "yes" "the .vwlibrary landed in the plug-in's own folder"
 # **本体も入っていること。** 殻だけ入れて本体を入れ漏らすと、次の起動でプラグインは
 # 何もできなくなる（src/PayloadHost.cpp が「本体が見つかりません」と言うだけ）。
-if [ -f "$dest/min-nano_structure/min-nano_structure.vwpayload" ]; then installed=yes; else installed=no; fi
+if [ -f "$dest/min-nano-ifc-import/min-nano-ifc-import.vwpayload" ]; then installed=yes; else installed=no; fi
 check_eq "$installed" "yes" "the .vwpayload landed next to the bundle"
 
 t "do_install reports the installed shell id so the plug-in can skip the restart"
 dest="$WORK/plugins-shellid"
 mkdir -p "$dest"
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$GOOD_ZIP" VW_TEST_SHELL_ID="abc123def456" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano-ifc-import")"
 check_contains "$out" "installed-shell=abc123def456" "prints the installed shell id"
 check_contains "$out" "ok" "still prints ok"
 
@@ -463,19 +463,19 @@ t "do_install omits the shell id line when it cannot be read"
 dest="$WORK/plugins-noshellid"
 mkdir -p "$dest"
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$GOOD_ZIP" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano-ifc-import")"
 check_eq "$out" "ok" "no shell id -> just ok (the plug-in then asks to restart)"
 
 t "do_install reports a download failure"
 dest="$WORK/plugins-dlfail"
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_FAIL=1 \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano-ifc-import")"
 check_contains "$out" "error=" "download failure -> error= line"
 
 t "do_install reports a zip missing the expected bundle"
 dest="$WORK/plugins-badzip"
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$BAD_ZIP" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano-ifc-import")"
 check_contains "$out" "error=" "wrong bundle name -> error= line"
 
 t "do_install rejects missing arguments"
@@ -489,16 +489,16 @@ check_contains "$out" "error=" "empty args -> error= line"
 # フォルダなら追加しない**のが要点で、これを守れないと更新のたびに入れ子が深くなる。
 # ===========================================================================
 t "plugin_dir appends the plug-in's own folder"
-check_eq "$(RUN plugin_dir "/x/Plug-Ins" "min-nano_structure")" "/x/Plug-Ins/min-nano_structure" \
+check_eq "$(RUN plugin_dir "/x/Plug-Ins" "min-nano-ifc-import")" "/x/Plug-Ins/min-nano-ifc-import" \
 	"Plug-Ins -> Plug-Ins/<name>"
 
 t "plugin_dir does not nest when it is already the plug-in's folder"
-check_eq "$(RUN plugin_dir "/x/Plug-Ins/min-nano_structure" "min-nano_structure")" \
-	"/x/Plug-Ins/min-nano_structure" "already there -> unchanged"
+check_eq "$(RUN plugin_dir "/x/Plug-Ins/min-nano-ifc-import" "min-nano-ifc-import")" \
+	"/x/Plug-Ins/min-nano-ifc-import" "already there -> unchanged"
 
 t "installed_bundle points inside the plug-in's own folder"
-check_eq "$(VW_PLUGINS_DIR=/x/Plug-Ins RUN installed_bundle "min-nano_structure")" \
-	"/x/Plug-Ins/min-nano_structure/min-nano_structure.vwlibrary" "bundle path"
+check_eq "$(VW_PLUGINS_DIR=/x/Plug-Ins RUN installed_bundle "min-nano-ifc-import")" \
+	"/x/Plug-Ins/min-nano-ifc-import/min-nano-ifc-import.vwlibrary" "bundle path"
 
 # ===========================================================================
 # plugin_zip_url — the distribution zip is found by exact name, and STILL found
@@ -519,11 +519,11 @@ cat >"$RENAMED_JSON" <<'JSON'
 JSON
 
 t "plugin_zip_url prefers the exact asset name"
-out="$(RUN plugin_zip_url "$STABLE_JSON" "assets" "min-nano_structure")"
-check_eq "$out" "https://example.test/dl/min-nano_structure.vwlibrary.zip" "exact match wins"
+out="$(RUN plugin_zip_url "$STABLE_JSON" "assets" "min-nano-ifc-import")"
+check_eq "$out" "https://example.test/dl/min-nano-ifc-import.vwlibrary.zip" "exact match wins"
 
 t "plugin_zip_url still finds the zip after the asset was renamed"
-out="$(RUN plugin_zip_url "$RENAMED_JSON" "assets" "min-nano_structure")"
+out="$(RUN plugin_zip_url "$RENAMED_JSON" "assets" "min-nano-ifc-import")"
 check_eq "$out" "https://example.test/dl/renamed.zip" "falls back to any *.vwlibrary.zip"
 
 # ===========================================================================
@@ -537,9 +537,9 @@ cat >"$BOTH_JSON" <<'JSON'
 {
   "target_commitish": "abc1234def5678",
   "assets": [
-    { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+    { "name": "min-nano-ifc-import.vwlibrary-vw2025.zip",
       "browser_download_url": "https://example.test/dl/vw2025.zip" },
-    { "name": "min-nano_structure.vwlibrary.zip",
+    { "name": "min-nano-ifc-import.vwlibrary.zip",
       "browser_download_url": "https://example.test/dl/vw2026.zip" },
     { "name": "vw-install.sh", "browser_download_url": "https://example.test/dl/vw-install.sh" }
   ]
@@ -551,26 +551,26 @@ cat >"$ONLY2025_JSON" <<'JSON'
 {
   "target_commitish": "abc1234def5678",
   "assets": [
-    { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+    { "name": "min-nano-ifc-import.vwlibrary-vw2025.zip",
       "browser_download_url": "https://example.test/dl/vw2025.zip" }
   ]
 }
 JSON
 
 t "plugin_zip_url picks the untagged asset for 2026 even when a 2025 one is listed first"
-check_eq "$(VW_TARGET_VERSION=2026 RUN plugin_zip_url "$BOTH_JSON" "assets" "min-nano_structure")" \
+check_eq "$(VW_TARGET_VERSION=2026 RUN plugin_zip_url "$BOTH_JSON" "assets" "min-nano-ifc-import")" \
 	"https://example.test/dl/vw2026.zip" "2026 -> <name>.vwlibrary.zip"
 
 t "plugin_zip_url picks the version-tagged asset for 2025"
-check_eq "$(VW_TARGET_VERSION=2025 RUN plugin_zip_url "$BOTH_JSON" "assets" "min-nano_structure")" \
+check_eq "$(VW_TARGET_VERSION=2025 RUN plugin_zip_url "$BOTH_JSON" "assets" "min-nano-ifc-import")" \
 	"https://example.test/dl/vw2025.zip" "2025 -> <name>.vwlibrary-vw2025.zip"
 
 t "plugin_zip_url never falls back to the 2026 asset for 2025"
-check_eq "$(VW_TARGET_VERSION=2025 RUN plugin_zip_url "$STABLE_JSON" "assets" "min-nano_structure" || true)" \
+check_eq "$(VW_TARGET_VERSION=2025 RUN plugin_zip_url "$STABLE_JSON" "assets" "min-nano-ifc-import" || true)" \
 	"" "release without a 2025 asset -> nothing"
 
 t "plugin_zip_url never picks a 2025 asset for 2026"
-check_eq "$(VW_TARGET_VERSION=2026 RUN plugin_zip_url "$ONLY2025_JSON" "assets" "min-nano_structure" || true)" \
+check_eq "$(VW_TARGET_VERSION=2026 RUN plugin_zip_url "$ONLY2025_JSON" "assets" "min-nano-ifc-import" || true)" \
 	"" "only a 2025 asset -> nothing"
 
 # **この仕組みより前のアップデータの選び方**（完全一致 → 末尾 .vwlibrary.zip）を、今の
@@ -579,7 +579,7 @@ check_eq "$(VW_TARGET_VERSION=2026 RUN plugin_zip_url "$ONLY2025_JSON" "assets" 
 t "the pre-versioning fallback (any *.vwlibrary.zip) cannot match a 2025 asset"
 check_eq "$(RUN find_asset_url "$ONLY2025_JSON" "assets" suffix ".vwlibrary.zip" || true)" \
 	"" "old updater's suffix fallback -> nothing"
-check_eq "$(RUN find_asset_url "$BOTH_JSON" "assets" exact "min-nano_structure.vwlibrary.zip")" \
+check_eq "$(RUN find_asset_url "$BOTH_JSON" "assets" exact "min-nano-ifc-import.vwlibrary.zip")" \
 	"https://example.test/dl/vw2026.zip" "old updater's exact match -> the 2026 asset"
 
 t "q_stable reports the 2025 url for 2025"
@@ -599,17 +599,17 @@ cat >"$RELEASES_2025_JSON" <<'JSON'
 [
   { "tag_name": "dev-feat-9-bbb2222", "name": "Dev: feat (bbb2222)", "target_commitish": "bbb2222ddd",
     "body": "channel=dev\nbranch=feat\n",
-    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+    "assets": [ { "name": "min-nano-ifc-import.vwlibrary.zip",
                   "browser_download_url": "https://example.test/dl/new-2026.zip" },
-                { "name": "min-nano_structure.vwlibrary-vw2025.zip",
+                { "name": "min-nano-ifc-import.vwlibrary-vw2025.zip",
                   "browser_download_url": "https://example.test/dl/new-2025.zip" } ] },
   { "tag_name": "dev-feat-9-aaa1111", "name": "Dev: feat (aaa1111)", "target_commitish": "aaa1111ccc",
     "body": "channel=dev\nbranch=feat\n",
-    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+    "assets": [ { "name": "min-nano-ifc-import.vwlibrary.zip",
                   "browser_download_url": "https://example.test/dl/feat-old-2026.zip" } ] },
   { "tag_name": "dev-old-8-ccc3333", "name": "Dev: old (ccc3333)", "target_commitish": "ccc3333eee",
     "body": "channel=dev\nbranch=old\n",
-    "assets": [ { "name": "min-nano_structure.vwlibrary.zip",
+    "assets": [ { "name": "min-nano-ifc-import.vwlibrary.zip",
                   "browser_download_url": "https://example.test/dl/old-2026.zip" } ] }
 ]
 JSON
@@ -681,26 +681,26 @@ t "do_install hands the placement to the installer that came with the zip"
 dest="$WORK/plugins-delegated"
 mkdir -p "$dest"
 DELEGATED_ZIP="$WORK/delegated.zip"
-build_zip_with_installer "$DELEGATED_ZIP" "min-nano_structure.vwlibrary" \
+build_zip_with_installer "$DELEGATED_ZIP" "min-nano-ifc-import.vwlibrary" \
 	'printf "installed-shell=from-installer\nok\n"; : >"$VW_TEST_MARKER"'
 marker="$WORK/installer-ran"
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$DELEGATED_ZIP" VW_TEST_MARKER="$marker" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano-ifc-import")"
 check_contains "$out" "installed-shell=from-installer" "the installer's lines are passed through"
 check_contains "$out" "ok" "ok is passed through"
 if [ -f "$marker" ]; then ran=yes; else ran=no; fi
 check_eq "$ran" "yes" "the bundled installer actually ran"
-if [ -e "$dest/min-nano_structure/min-nano_structure.vwlibrary" ]; then fellback=yes; else fellback=no; fi
+if [ -e "$dest/min-nano-ifc-import/min-nano-ifc-import.vwlibrary" ]; then fellback=yes; else fellback=no; fi
 check_eq "$fellback" "no" "the built-in placement was NOT used"
 
 t "do_install passes an installer error through unchanged"
 dest="$WORK/plugins-delegated-err"
 mkdir -p "$dest"
 ERR_ZIP="$WORK/delegated-err.zip"
-build_zip_with_installer "$ERR_ZIP" "min-nano_structure.vwlibrary" \
+build_zip_with_installer "$ERR_ZIP" "min-nano-ifc-import.vwlibrary" \
 	'printf "error=インストーラからの理由\n"'
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$ERR_ZIP" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano-ifc-import")"
 check_contains "$out" "error=インストーラからの理由" "the installer's error reaches the plug-in"
 check_not_contains "$out" "ok" "no ok line"
 
@@ -708,11 +708,11 @@ t "do_install falls back to its own placement when the installer says nothing"
 dest="$WORK/plugins-mute"
 mkdir -p "$dest"
 MUTE_ZIP="$WORK/delegated-mute.zip"
-build_zip_with_installer "$MUTE_ZIP" "min-nano_structure.vwlibrary" 'exit 3'
+build_zip_with_installer "$MUTE_ZIP" "min-nano-ifc-import.vwlibrary" 'exit 3'
 out="$(VW_PLUGINS_DIR="$dest" VW_TEST_DL_ZIP="$MUTE_ZIP" \
-	RUN do_install "https://example.test/dl/x.zip" "min-nano_structure")"
+	RUN do_install "https://example.test/dl/x.zip" "min-nano-ifc-import")"
 check_eq "$out" "ok" "the built-in placement reported success"
-if [ -f "$dest/min-nano_structure/min-nano_structure.vwpayload" ]; then fellback=yes; else fellback=no; fi
+if [ -f "$dest/min-nano-ifc-import/min-nano-ifc-import.vwpayload" ]; then fellback=yes; else fellback=no; fi
 check_eq "$fellback" "yes" "a mute/broken installer never counts as done"
 
 # ===========================================================================

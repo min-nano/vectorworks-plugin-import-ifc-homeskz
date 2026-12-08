@@ -6,7 +6,7 @@ CMake 3.20+ と、対象プラットフォームの **Vectorworks 2026 SDK** が
 
 ローカルの既定（`VW_BUILD_CHANNEL=both`）では **stable と dev の両方**をビルドします。
 dev は同じソースを `VW_DEV_BUILD` 付きでコンパイルしたもので（検算と、開発版の更新の流れを含む）、名前は
-stable と同じ `min-nano_structure` です。同じ名前なので、`both` では dev をビルドツリーの `dev/` に
+stable と同じ `min-nano-ifc-import` です。同じ名前なので、`both` では dev をビルドツリーの `dev/` に
 出します（下の成果物の場所の `build/` を `build/dev/` に読み替える）。片方だけでよければ
 `-DVW_BUILD_CHANNEL=stable` / `dev` を渡します（CI は公開する種類だけをビルドします。
 [チャンネルごとの挙動](auto-update/channels.md)）。
@@ -26,8 +26,8 @@ Xcode（Vectorworks 2026 は公式に **Xcode 16.2** を対象）と **mac SDK**
    cmake --build build --config Release
    ```
 
-   成果物は `build/min-nano_structure.vwlibrary`（殻のバンドル）と、その隣の
-   `build/min-nano_structure.vwpayload`（本体）です。殻は本体を隣から読むので、
+   成果物は `build/min-nano-ifc-import.vwlibrary`（殻のバンドル）と、その隣の
+   `build/min-nano-ifc-import.vwpayload`（本体）です。殻は本体を隣から読むので、
    2 つを揃えて置きます。
 
 既定では Apple Silicon（`arm64`）向けにビルドします。ユニバーサルバイナリにするには:
@@ -97,10 +97,10 @@ Visual Studio 2022（v143 ツールセット、x64）と **win SDK** が必要�
    cmake --build build --config Release
    ```
 
-   成果物は `build/Release/min-nano_structure.vlb`（殻の DLL）と、その隣の
-   `build/Release/min-nano_structure.vwpayload`（本体）・
-   `build/Release/min-nano_structure.vwr`（リソース）です。ビルドスタンプの
-   `min-nano_structure.commit` / `min-nano_structure.branch` / `min-nano_structure.shell-id`
+   成果物は `build/Release/min-nano-ifc-import.vlb`（殻の DLL）と、その隣の
+   `build/Release/min-nano-ifc-import.vwpayload`（本体）・
+   `build/Release/min-nano-ifc-import.vwr`（リソース）です。ビルドスタンプの
+   `min-nano-ifc-import.commit` / `min-nano-ifc-import.branch` / `min-nano-ifc-import.shell-id`
    （どのコミット・どのブランチのビルドか・殻の ID）と更新スクリプト `vw-update.ps1` /
    `vw-token.ps1` も同じ場所に出力されます。
 

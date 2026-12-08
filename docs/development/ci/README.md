@@ -61,7 +61,7 @@
   用意する手順そのものは `scripts/fetch-vw-sdk.sh` に 1 つだけあり、4 ジョブと
   `ci-debug.yml` が共有します（キャッシュがヒットしていれば検証だけして抜けます）。
 - 各ジョブは**その実行が公開する種類だけ**をビルドします（`-DVW_BUILD_CHANNEL`。
-  `main` は `stable`、PR は `dev` ＝ `VW_DEV_BUILD` 付き。名前はどちらも `min-nano_structure`）。コミットで刻印
+  `main` は `stable`、PR は `dev` ＝ `VW_DEV_BUILD` 付き。名前はどちらも `min-nano-ifc-import`）。コミットで刻印
   （`-DVW_BUILD_VERSION`）して成果物を確認・アップロードします（macOS はさらにアドホック
   署名）。PR ではエフェメラルなマージコミットではなく、PR の **head** コミット（あなたが
   push したもの）をビルドします。
@@ -71,10 +71,10 @@
   - PR は **`dev-<slug>-<PR 番号>-<短い sha>`** のプレリリースを公開します（タグは
     `scripts/dev-tag.sh` が作る。トークンで公開できないフォーク PR では `release` ジョブごと
     スキップされます）。
-  - どちらも資産は `min-nano_structure.vwlibrary.zip` + `min-nano_structure.vlb.zip`（stable と dev は
+  - どちらも資産は `min-nano-ifc-import.vwlibrary.zip` + `min-nano-ifc-import.vlb.zip`（stable と dev は
     同じプラグインで、タグで区別する。[チャンネルごとの挙動](../auto-update/channels.md)）と、
-    Vectorworks 2025 用の `min-nano_structure.vwlibrary-vw2025.zip` +
-    `min-nano_structure.vlb-vw2025.zip`（[Vectorworks の版ごとのアセット](../auto-update/versions.md)）。
+    Vectorworks 2025 用の `min-nano-ifc-import.vwlibrary-vw2025.zip` +
+    `min-nano-ifc-import.vlb-vw2025.zip`（[Vectorworks の版ごとのアセット](../auto-update/versions.md)）。
   - どちらのリリースにも、ほかにインストーラとアンインストーラ（`vw-install.sh` /
     `vw-install.ps1` / `vw-uninstall.sh` / `vw-uninstall.ps1`）を単独のアセットとして
     添付します（手動インストールの入口。[配置の仕組み](../auto-update/installer.md)）。

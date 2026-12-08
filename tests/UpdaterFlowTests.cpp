@@ -191,7 +191,7 @@ TEST(stable_accepted_and_install_succeeds)
 	FakeHost h;
 	h.qStableOut = "installed=abc1234\n"
 				   "latest=def5678\n"
-				   "url=https://ex.com/min-nano_structure.zip\n";
+				   "url=https://ex.com/min-nano-ifc-import.zip\n";
 	h.askAnswers = {true, false}; // install: yes, restart: later
 	h.doInstallOut = "ok";
 	RunStableUpdateCheckWith(h, UpdateCheckKind::Silent, kRunningShell);
@@ -202,8 +202,8 @@ TEST(stable_accepted_and_install_succeeds)
 	CHECK_EQ(static_cast<std::size_t>(args.size()), static_cast<std::size_t>(3));
 	if (args.size() == 3)
 	{
-		CHECK_EQ(args[1], "https://ex.com/min-nano_structure.zip");
-		CHECK_EQ(args[2], "min-nano_structure");
+		CHECK_EQ(args[1], "https://ex.com/min-nano-ifc-import.zip");
+		CHECK_EQ(args[2], "min-nano-ifc-import");
 	}
 	// Success is reported by the restart QUESTION (a plain notice would leave the
 	// user to work out that a restart is needed), not by an Inform.
@@ -211,7 +211,7 @@ TEST(stable_accepted_and_install_succeeds)
 	CHECK_EQ(static_cast<std::size_t>(h.asks.size()), static_cast<std::size_t>(2));
 	if (h.asks.size() == 2)
 	{
-		CHECK_EQ(h.asks[1][0], "みんなの構造設計支援を更新しました。");
+		CHECK_EQ(h.asks[1][0], "みんなの IFC 取り込みを更新しました。");
 		CHECK_EQ(h.asks[1][1], "build: def5678\n\n"
 							   "反映するには Vectorworks の再起動が必要です。\n"
 							   "今すぐ再起動しますか？（開いているファイルは保存を確認します）");
@@ -227,7 +227,7 @@ TEST(stable_restart_button_restarts_vectorworks)
 	FakeHost h;
 	h.qStableOut = "installed=abc1234\n"
 				   "latest=def5678\n"
-				   "url=https://ex.com/min-nano_structure.zip\n";
+				   "url=https://ex.com/min-nano-ifc-import.zip\n";
 	h.askAnswer = true; // says yes to both questions: install, then restart
 	h.doInstallOut = "ok";
 	RunStableUpdateCheckWith(h, UpdateCheckKind::Silent, kRunningShell);
@@ -243,7 +243,7 @@ TEST(stable_restart_that_cannot_be_arranged_is_reported)
 	FakeHost h;
 	h.qStableOut = "installed=abc1234\n"
 				   "latest=def5678\n"
-				   "url=https://ex.com/min-nano_structure.zip\n";
+				   "url=https://ex.com/min-nano-ifc-import.zip\n";
 	h.askAnswer = true;
 	h.doInstallOut = "ok";
 	h.restartAnswer = false; // e.g. the relaunch helper would not start
@@ -455,7 +455,7 @@ TEST(dev_selecting_a_build_installs_it)
 	if (args.size() == 3)
 	{
 		CHECK_EQ(args[1], "https://ex.com/y.zip"); // the SECOND candidate
-		CHECK_EQ(args[2], "min-nano_structure");
+		CHECK_EQ(args[2], "min-nano-ifc-import");
 	}
 	// Like the stable channel, success is reported by the restart question.
 	CHECK_EQ(static_cast<std::size_t>(h.informs.size()), static_cast<std::size_t>(0));
@@ -487,7 +487,7 @@ TEST(dev_picker_offers_the_release_last)
 
 	CHECK_EQ(static_cast<std::size_t>(h.lastPickItems.size()), static_cast<std::size_t>(3));
 	if (h.lastPickItems.size() == 3)
-		CHECK_EQ(h.lastPickItems[2], "みんなの構造設計支援（リリース版）  (rel9999)");
+		CHECK_EQ(h.lastPickItems[2], "みんなの IFC 取り込み（リリース版）  (rel9999)");
 	std::vector<std::string> args = h.DoInstallArgs();
 	CHECK_EQ(static_cast<std::size_t>(args.size()), static_cast<std::size_t>(3));
 	if (args.size() == 3)
@@ -495,7 +495,7 @@ TEST(dev_picker_offers_the_release_last)
 	CHECK_EQ(static_cast<std::size_t>(h.asks.size()), static_cast<std::size_t>(1));
 	if (h.asks.size() == 1)
 	{
-		CHECK_EQ(h.asks[0][0], "みんなの構造設計支援をインストールしました。");
+		CHECK_EQ(h.asks[0][0], "みんなの IFC 取り込みをインストールしました。");
 		CHECK_EQ(h.asks[0][1].rfind("build: rel9999\n\n", 0), static_cast<std::size_t>(0));
 	}
 }
@@ -602,7 +602,7 @@ TEST(stable_manual_check_reports_being_up_to_date)
 	CHECK_EQ(static_cast<std::size_t>(h.informs.size()), static_cast<std::size_t>(1));
 	if (!h.informs.empty())
 	{
-		CHECK_EQ(h.informs[0][0], "みんなの構造設計支援は最新です。");
+		CHECK_EQ(h.informs[0][0], "みんなの IFC 取り込みは最新です。");
 		CHECK_EQ(h.informs[0][1], "build: abc1234");
 	}
 }
@@ -689,7 +689,7 @@ TEST(dev_silent_check_offers_the_same_branchs_newer_build)
 	if (args.size() == 3)
 	{
 		CHECK_EQ(args[1], "https://ex.com/x.zip"); // 同じブランチのほう
-		CHECK_EQ(args[2], "min-nano_structure");
+		CHECK_EQ(args[2], "min-nano-ifc-import");
 	}
 	// 最初に出るのは「入れますか？」で、勝手には入れない。
 	if (!h.asks.empty())
@@ -817,7 +817,7 @@ TEST(stable_same_shell_reloads_without_asking_to_restart)
 	FakeHost h;
 	h.qStableOut = "installed=abc1234\n"
 				   "latest=def5678\n"
-				   "url=https://ex.com/min-nano_structure.zip\n";
+				   "url=https://ex.com/min-nano-ifc-import.zip\n";
 	h.askAnswer = true; // says yes to the install question
 	// 入れた殻はいま動いているものと同じ＝本体だけが新しい。
 	h.doInstallOut = std::string("installed-shell=") + kRunningShell + "\nok\n";
@@ -832,7 +832,7 @@ TEST(stable_same_shell_reloads_without_asking_to_restart)
 	CHECK_EQ(static_cast<std::size_t>(h.informs.size()), static_cast<std::size_t>(1));
 	if (!h.informs.empty())
 	{
-		CHECK_EQ(h.informs[0][0], "みんなの構造設計支援を更新しました。");
+		CHECK_EQ(h.informs[0][0], "みんなの IFC 取り込みを更新しました。");
 		CHECK_EQ(h.informs[0][1], "build: def5678\n\n"
 								  "Vectorworks の再起動は要りません。\n"
 								  "次の取り込みから新しいビルドが動きます。");
@@ -844,7 +844,7 @@ TEST(stable_same_shell_but_payload_still_in_use_defers_to_next_start)
 	FakeHost h;
 	h.qStableOut = "installed=abc1234\n"
 				   "latest=def5678\n"
-				   "url=https://ex.com/min-nano_structure.zip\n";
+				   "url=https://ex.com/min-nano-ifc-import.zip\n";
 	h.askAnswer = true;
 	h.doInstallOut = std::string("installed-shell=") + kRunningShell + "\nok\n";
 	h.dropAnswer = false; // 本体のコードがまだ走っている
@@ -866,7 +866,7 @@ TEST(stable_different_shell_still_offers_restart)
 	FakeHost h;
 	h.qStableOut = "installed=abc1234\n"
 				   "latest=def5678\n"
-				   "url=https://ex.com/min-nano_structure.zip\n";
+				   "url=https://ex.com/min-nano-ifc-import.zip\n";
 	h.askAnswers = {true, false}; // install: yes, restart: 後で
 	h.doInstallOut = "installed-shell=cccc2222dddd\nok\n";
 	RunStableUpdateCheckWith(h, UpdateCheckKind::Silent, kRunningShell);
@@ -908,7 +908,7 @@ TEST(install_without_a_shell_line_falls_back_to_restart)
 	FakeHost h;
 	h.qStableOut = "installed=abc1234\n"
 				   "latest=def5678\n"
-				   "url=https://ex.com/min-nano_structure.zip\n";
+				   "url=https://ex.com/min-nano-ifc-import.zip\n";
 	h.askAnswers = {true, false};
 	h.doInstallOut = "ok\n";
 	RunStableUpdateCheckWith(h, UpdateCheckKind::Silent, kRunningShell);

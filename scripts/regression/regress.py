@@ -3,7 +3,7 @@
 
 物件の IFC はリポジトリの外のフォルダに置いたまま、利用者の Vectorworks で回す
 （docs/development/testing/regression.md）。フォルダの直下の IFC を名前の順に 1 件ずつ、
-テンプレートから開いた新しい図面へ `min-nano_structure.import_ifc` で取り込み、
+テンプレートから開いた新しい図面へ `min-nano-ifc-import.import_ifc` で取り込み、
 解析の内訳（`ifc_summary`）・描画できた数・図面の図形の種別ごとの数を集める。
 
 基準はフォルダの直下の `min-nano_structure-regression.json` に置く（フォルダごと別の計算機へ
@@ -29,8 +29,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+# 基準のファイル名は M47 の改名（min-nano_structure → min-nano-ifc-import）でも据え置く。
+# 物件のフォルダに既にある基準を読めなくしないため。
 BASELINE_NAME = "min-nano_structure-regression.json"
-PROVIDER = "min-nano_structure"
+PROVIDER = "min-nano-ifc-import"
 # 基準の形の版。形を変えたら上げ、古い基準は「基準なし」として扱う（読み違えて差を出さない）。
 BASELINE_VERSION = 1
 

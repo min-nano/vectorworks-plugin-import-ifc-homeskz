@@ -278,10 +278,10 @@ TEST(cmdquote_keeps_spaces)
 
 TEST(mac_script_path_from_binary_typical)
 {
-	const std::string bin = "/Users/me/Vectorworks/Plug-Ins/min-nano_structure.vwlibrary/Contents/"
-							"MacOS/min-nano_structure";
+	const std::string bin = "/Users/me/Vectorworks/Plug-Ins/min-nano-ifc-import.vwlibrary/Contents/"
+							"MacOS/min-nano-ifc-import";
 	CHECK_EQ(MacScriptPathFromBinary(bin),
-			 "/Users/me/Vectorworks/Plug-Ins/min-nano_structure.vwlibrary/Contents/Resources/"
+			 "/Users/me/Vectorworks/Plug-Ins/min-nano-ifc-import.vwlibrary/Contents/Resources/"
 			 "vw-update.sh");
 }
 
@@ -305,8 +305,8 @@ TEST(mac_script_path_from_binary_no_marker_is_empty)
 
 TEST(mac_plugins_dir_from_binary_typical)
 {
-	const std::string bin = "/Users/me/Vectorworks/Plug-Ins/min-nano_structure.vwlibrary/Contents/"
-							"MacOS/min-nano_structure";
+	const std::string bin = "/Users/me/Vectorworks/Plug-Ins/min-nano-ifc-import.vwlibrary/Contents/"
+							"MacOS/min-nano-ifc-import";
 	CHECK_EQ(MacPluginsDirFromBinary(bin), "/Users/me/Vectorworks/Plug-Ins");
 }
 
@@ -337,19 +337,19 @@ TEST(mac_plugins_dir_from_binary_no_leading_slash_is_empty)
 
 TEST(win_module_dir_from_path_backslashes)
 {
-	CHECK_EQ(WinModuleDirFromPath("C:\\Users\\me\\Plug-Ins\\min-nano_structure.vlb"),
+	CHECK_EQ(WinModuleDirFromPath("C:\\Users\\me\\Plug-Ins\\min-nano-ifc-import.vlb"),
 			 "C:\\Users\\me\\Plug-Ins");
 }
 
 TEST(win_module_dir_from_path_forward_slashes)
 {
-	CHECK_EQ(WinModuleDirFromPath("C:/Users/me/Plug-Ins/min-nano_structure.vlb"),
+	CHECK_EQ(WinModuleDirFromPath("C:/Users/me/Plug-Ins/min-nano-ifc-import.vlb"),
 			 "C:/Users/me/Plug-Ins");
 }
 
 TEST(win_module_dir_from_path_no_separator_is_empty)
 {
-	CHECK_EQ(WinModuleDirFromPath("min-nano_structure.vlb"), "");
+	CHECK_EQ(WinModuleDirFromPath("min-nano-ifc-import.vlb"), "");
 	CHECK_EQ(WinModuleDirFromPath(""), "");
 }
 
@@ -376,12 +376,12 @@ TEST(evaluate_stable_offers_when_newer)
 {
 	const std::string out = "installed=abc1234\n"
 							"latest=def5678\n"
-							"url=https://ex.com/min-nano_structure.vwlibrary.zip\n";
+							"url=https://ex.com/min-nano-ifc-import.vwlibrary.zip\n";
 	StableStatus s = EvaluateStable(out);
 	CHECK(s.offerUpdate);
 	CHECK_EQ(s.installed, "abc1234");
 	CHECK_EQ(s.latest, "def5678");
-	CHECK_EQ(s.url, "https://ex.com/min-nano_structure.vwlibrary.zip");
+	CHECK_EQ(s.url, "https://ex.com/min-nano-ifc-import.vwlibrary.zip");
 }
 
 TEST(evaluate_stable_silent_when_already_current)

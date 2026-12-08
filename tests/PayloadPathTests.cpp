@@ -23,7 +23,7 @@ TEST(file_name_is_the_plugin_name_with_the_payload_extension)
 {
 	// 拡張子が .vwpayload なのは**Vectorworks にプラグインとして検出させないため**
 	// （.vlb / .vwlibrary だと Plug-Ins の走査の対象になり、殻と二重に読み込まれる）。
-	CHECK_EQ(FileNameFor("min-nano_structure"), "min-nano_structure.vwpayload");
+	CHECK_EQ(FileNameFor("min-nano-ifc-import"), "min-nano-ifc-import.vwpayload");
 }
 
 // ---------------------------------------------------------------------------
@@ -34,21 +34,21 @@ TEST(mac_payload_sits_next_to_the_bundle_not_inside_it)
 	// **バンドルの中には置かない。** mac の署名はリソースまで封をするので、
 	// Contents/Resources のファイルを差し替えると署名が壊れる（src/PayloadHost.h）。
 	const std::string binary = "/Users/me/Library/Application Support/Vectorworks/2026/Plug-ins/"
-							   "min-nano_structure.vwlibrary/Contents/MacOS/min-nano_structure";
-	CHECK_EQ(MacPayloadPathFromBinary(binary, "min-nano_structure.vwpayload"),
+							   "min-nano-ifc-import.vwlibrary/Contents/MacOS/min-nano-ifc-import";
+	CHECK_EQ(MacPayloadPathFromBinary(binary, "min-nano-ifc-import.vwpayload"),
 			 "/Users/me/Library/Application Support/Vectorworks/2026/Plug-ins/"
-			 "min-nano_structure.vwpayload");
+			 "min-nano-ifc-import.vwpayload");
 }
 
 TEST(mac_payload_path_is_empty_for_an_unexpected_shape)
 {
 	// マーカーが無い＝バンドルの中から読み込まれていない。**当てずっぽうのパスを
 	// 返さない**（呼び出し側は「置き場所を割り出せませんでした」と言える）。
-	CHECK_EQ(MacPayloadPathFromBinary("/tmp/min-nano_structure", "x.vwpayload"), "");
+	CHECK_EQ(MacPayloadPathFromBinary("/tmp/min-nano-ifc-import", "x.vwpayload"), "");
 	CHECK_EQ(MacPayloadPathFromBinary("", "x.vwpayload"), "");
 	// "/Contents/MacOS/" はあるが、その上に親フォルダが無い。
 	CHECK_EQ(
-		MacPayloadPathFromBinary("min-nano_structure.vwlibrary/Contents/MacOS/X", "x.vwpayload"),
+		MacPayloadPathFromBinary("min-nano-ifc-import.vwlibrary/Contents/MacOS/X", "x.vwpayload"),
 		"");
 }
 
@@ -58,18 +58,18 @@ TEST(mac_payload_path_is_empty_for_an_unexpected_shape)
 TEST(win_payload_sits_next_to_the_module)
 {
 	const std::string module = "C:\\Users\\me\\AppData\\Roaming\\Nemetschek\\Vectorworks\\2026\\"
-							   "Plug-ins\\min-nano_structure.vlb";
-	CHECK_EQ(WinPayloadPathFromModule(module, "min-nano_structure.vwpayload"),
+							   "Plug-ins\\min-nano-ifc-import.vlb";
+	CHECK_EQ(WinPayloadPathFromModule(module, "min-nano-ifc-import.vwpayload"),
 			 "C:\\Users\\me\\AppData\\Roaming\\Nemetschek\\Vectorworks\\2026\\"
-			 "Plug-ins\\min-nano_structure.vwpayload");
+			 "Plug-ins\\min-nano-ifc-import.vwpayload");
 	// 区切りは "/" でも通す（ツール経由のパスは混ざることがある）。
-	CHECK_EQ(WinPayloadPathFromModule("C:/plugins/min-nano_structure.vlb", "P.vwpayload"),
+	CHECK_EQ(WinPayloadPathFromModule("C:/plugins/min-nano-ifc-import.vlb", "P.vwpayload"),
 			 "C:/plugins/P.vwpayload");
 }
 
 TEST(win_payload_path_is_empty_without_a_separator)
 {
-	CHECK_EQ(WinPayloadPathFromModule("min-nano_structure.vlb", "P.vwpayload"), "");
+	CHECK_EQ(WinPayloadPathFromModule("min-nano-ifc-import.vlb", "P.vwpayload"), "");
 }
 
 // ---------------------------------------------------------------------------

@@ -32,9 +32,9 @@ zip にインストーラが無い＝この仕組みより前のリリースが�
 置き先は **`Plug-Ins` の直下ではなく、プラグイン名のフォルダ**です:
 
 ```
-<Plug-Ins>/min-nano_structure/min-nano_structure.vwlibrary
-<Plug-Ins>/min-nano_structure/min-nano_structure.vwpayload
-<Plug-Ins>/min-nano_structure/vw-uninstall.sh
+<Plug-Ins>/min-nano-ifc-import/min-nano-ifc-import.vwlibrary
+<Plug-Ins>/min-nano-ifc-import/min-nano-ifc-import.vwpayload
+<Plug-Ins>/min-nano-ifc-import/vw-uninstall.sh
 ```
 
 （ほかに `vw-install.sh` など、zip の直下にあったものがそのまま並びます。全体は利用者向けの

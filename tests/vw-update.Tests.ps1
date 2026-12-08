@@ -169,8 +169,8 @@ $script:FakeStableJson = @'
 {
   "target_commitish": "abc1234def5678",
   "assets": [
-    { "name": "min-nano_structure.vlb.zip",
-      "browser_download_url": "https://example.test/dl/min-nano_structure.vlb.zip" },
+    { "name": "min-nano-ifc-import.vlb.zip",
+      "browser_download_url": "https://example.test/dl/min-nano-ifc-import.vlb.zip" },
     { "name": "notes.txt",
       "browser_download_url": "https://example.test/dl/notes.txt" }
   ]
@@ -183,18 +183,18 @@ $script:FakeStableJson = @'
 $script:FakeReleasesJson = @'
 [
   { "tag_name": "0.0.0-zzz9999", "name": "Stable (zzz9999)", "target_commitish": "zzz9999",
-    "assets": [ { "name": "min-nano_structure.vlb.zip",
+    "assets": [ { "name": "min-nano-ifc-import.vlb.zip",
                   "browser_download_url": "https://example.test/dl/stable.zip" } ] },
   { "tag_name": "dev-feature-x-12-aaa1111", "name": "Dev: feature/x (aaa1111)", "target_commitish": "aaa1111ccc",
     "body": "channel=dev\nbranch=feature/x\ncommit=aaa1111ccc\n",
-    "assets": [ { "name": "min-nano_structure.vlb.zip",
+    "assets": [ { "name": "min-nano-ifc-import.vlb.zip",
                   "browser_download_url": "https://example.test/dl/x.zip" } ] },
   { "tag_name": "dev-feature-y-13-bbb2222", "name": "Dev: feature/y (bbb2222)", "target_commitish": "bbb2222ddd",
-    "assets": [ { "name": "min-nano_structure.vlb.zip",
+    "assets": [ { "name": "min-nano-ifc-import.vlb.zip",
                   "browser_download_url": "https://example.test/dl/y.zip" } ] },
   { "tag_name": "dev-feature-x-12-0011111", "name": "Dev: feature/x (0011111)", "target_commitish": "0011111fff",
     "body": "channel=dev\nbranch=feature/x\ncommit=0011111fff\n",
-    "assets": [ { "name": "min-nano_structure.vlb.zip",
+    "assets": [ { "name": "min-nano-ifc-import.vlb.zip",
                   "browser_download_url": "https://example.test/dl/x-old.zip" } ] },
   { "tag_name": "dev-14-ccc3333", "name": "Dev: feature/z (ccc3333)", "target_commitish": "ccc3333eee",
     "assets": [ { "name": "unrelated.zip",
@@ -223,7 +223,7 @@ function New-BuildZip([string] $zipPath, [string] $vlbName) {
 }
 $GoodZip = Join-Path $Work 'good.zip'
 $BadZip  = Join-Path $Work 'bad.zip'
-New-BuildZip $GoodZip 'min-nano_structure'
+New-BuildZip $GoodZip 'min-nano-ifc-import'
 New-BuildZip $BadZip  'WrongName'
 
 # ===========================================================================
@@ -231,7 +231,7 @@ New-BuildZip $BadZip  'WrongName'
 # ===========================================================================
 T 'Get-AssetUrl finds the matching asset'
 $rel = $script:FakeStableJson | ConvertFrom-Json
-CheckEq (Get-AssetUrl $rel 'min-nano_structure.vlb.zip') 'https://example.test/dl/min-nano_structure.vlb.zip' 'returns the URL'
+CheckEq (Get-AssetUrl $rel 'min-nano-ifc-import.vlb.zip') 'https://example.test/dl/min-nano-ifc-import.vlb.zip' 'returns the URL'
 
 T 'Get-AssetUrl returns null for an unknown asset'
 CheckEq (Get-AssetUrl $rel 'does-not-exist.zip') $null 'null when no asset matches'
@@ -244,10 +244,10 @@ CheckEq (Get-Short '') '' 'empty stays empty'
 # Get-InstalledCommit — reads the real "<name>.commit" sidecar (no OS tool).
 # ===========================================================================
 T 'Get-InstalledCommit reads the sidecar commit from the plug-in folder'
-$ownStable = Join-Path $VW_PLUGINS_DIR 'min-nano_structure'
+$ownStable = Join-Path $VW_PLUGINS_DIR 'min-nano-ifc-import'
 New-Item -ItemType Directory -Force -Path $ownStable | Out-Null
-Set-Content -LiteralPath (Join-Path $ownStable 'min-nano_structure.commit') -Value "abc1234`n"
-CheckEq (Get-InstalledCommit 'min-nano_structure') 'abc1234' 'trimmed sidecar value'
+Set-Content -LiteralPath (Join-Path $ownStable 'min-nano-ifc-import.commit') -Value "abc1234`n"
+CheckEq (Get-InstalledCommit 'min-nano-ifc-import') 'abc1234' 'trimmed sidecar value'
 
 T 'Get-InstalledCommit is none when the sidecar is absent'
 CheckEq (Get-InstalledCommit 'not-installed') 'none' 'absent sidecar -> none'
@@ -259,8 +259,8 @@ CheckEq (Get-InstalledCommit 'not-installed') 'none' 'absent sidecar -> none'
 # ResolveCurrentDevBuild）。
 # ===========================================================================
 T 'Get-InstalledBranch reads the sidecar branch from the plug-in folder'
-Set-Content -LiteralPath (Join-Path $ownStable 'min-nano_structure.branch') -Value "main`n"
-CheckEq (Get-InstalledBranch 'min-nano_structure') 'main' 'trimmed sidecar value'
+Set-Content -LiteralPath (Join-Path $ownStable 'min-nano-ifc-import.branch') -Value "main`n"
+CheckEq (Get-InstalledBranch 'min-nano-ifc-import') 'main' 'trimmed sidecar value'
 
 T 'Get-InstalledBranch is empty when the sidecar is absent'
 CheckEq (Get-InstalledBranch 'not-installed') '' 'absent sidecar -> empty'
@@ -273,7 +273,7 @@ $script:FakeApiFail = $false
 $out = AsText (Invoke-QStable)
 CheckContains $out 'installed=abc1234' 'installed line (from sidecar)'
 CheckContains $out 'latest=abc1234' 'latest is the 7-char commit prefix'
-CheckContains $out 'url=https://example.test/dl/min-nano_structure.vlb.zip' 'url line'
+CheckContains $out 'url=https://example.test/dl/min-nano-ifc-import.vlb.zip' 'url line'
 
 T 'Invoke-QStable emits an error line when the API is unreachable'
 $script:FakeApiFail = $true
@@ -291,7 +291,7 @@ T 'Invoke-QDev lists only dev-* builds that have a downloadable asset'
 $out = AsText (Invoke-QDev)
 # **入っているビルドの commit とブランチを先に出す。** ここが無いと、別のブランチへ
 # 乗り換えたあとプラグインは前のブランチを追い続ける（src/UpdaterParse.h）。
-# 開発版も同じ名前（min-nano_structure）なので、上で置いた刻印をそのまま読む。
+# 開発版も同じ名前（min-nano-ifc-import）なので、上で置いた刻印をそのまま読む。
 CheckContains $out 'installed=abc1234' 'installed line (the same plug-in as the release)'
 CheckContains $out 'installed-branch=main' 'installed-branch line'
 # **5 列目はリリース本文（notes）の branch=。** 取り込みのついでの確認が「いま動いて
@@ -314,7 +314,7 @@ function New-DevRelease([string] $tag, [string] $branch, [string] $sha, [string]
     return [pscustomobject]@{
         tag_name = $tag; name = "Dev: $branch ($sha)"; target_commitish = "${sha}000"
         body = "channel=dev`nbranch=$branch`n"
-        assets = @([pscustomobject]@{ name = 'min-nano_structure.vlb.zip'; browser_download_url = $url })
+        assets = @([pscustomobject]@{ name = 'min-nano-ifc-import.vlb.zip'; browser_download_url = $url })
     }
 }
 $page1 = @(New-DevRelease 'dev-feature-x-12-aaa1111' 'feature/x' 'aaa1111' 'https://example.test/dl/x.zip')
@@ -392,31 +392,31 @@ CheckContains (Get-ApiFailureReason $offline '') 'could not be resolved' 'no res
 T 'Invoke-DoInstall installs the .vlb and prints ok'
 $script:FakeDownloadFail = $false
 $script:FakeDownloadZip = $GoodZip
-$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structure')
+$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano-ifc-import')
 CheckContains $out 'ok' 'prints ok'
 # **プラグインは自分のフォルダを 1 つ持つ**（<Plug-Ins>\<name>\。scripts/vw-install.ps1）。
 # 予備の配置もそこへ入れる——読む側（Get-InstalledCommit）と食い違わせないため。
-$own = Join-Path $VW_PLUGINS_DIR 'min-nano_structure'
-CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structure.vlb')) $true 'the .vlb landed'
-CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structure.commit')) $true 'the .commit sidecar landed'
-CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structure.branch')) $true 'the .branch sidecar landed'
+$own = Join-Path $VW_PLUGINS_DIR 'min-nano-ifc-import'
+CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano-ifc-import.vlb')) $true 'the .vlb landed'
+CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano-ifc-import.commit')) $true 'the .commit sidecar landed'
+CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano-ifc-import.branch')) $true 'the .branch sidecar landed'
 # **本体も入っていること。** 殻だけ入れて本体を入れ漏らすと、次の起動でプラグインは
 # 何もできなくなる（src/PayloadHost.cpp が「本体が見つかりません」と言うだけ）。
-CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structure.vwpayload')) $true 'the .vwpayload landed'
-CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano_structure.shell-id')) $true 'the shell-id stamp landed'
+CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano-ifc-import.vwpayload')) $true 'the .vwpayload landed'
+CheckEq (Test-Path -LiteralPath (Join-Path $own 'min-nano-ifc-import.shell-id')) $true 'the shell-id stamp landed'
 # 入れた殻の ID を先に出す。プラグインはこれを自分の VW_SHELL_ID と照合して、
 # **本体の再読み込みで済むなら再起動を尋ねない**（src/UpdaterParse.h）。
 CheckContains $out 'installed-shell=abc123def456' 'prints the installed shell id'
 
 T 'Invoke-DoInstall reports a download failure'
 $script:FakeDownloadFail = $true
-$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structure')
+$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano-ifc-import')
 CheckContains $out 'error=' 'download failure -> error= line'
 $script:FakeDownloadFail = $false
 
 T 'Invoke-DoInstall reports a zip missing the expected .vlb'
 $script:FakeDownloadZip = $BadZip
-$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structure')
+$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano-ifc-import')
 CheckContains $out 'error=' 'wrong .vlb name -> error= line'
 
 T 'Invoke-DoInstall rejects missing arguments'
@@ -434,15 +434,15 @@ CheckContains $out 'error=' 'empty args -> error= line'
 # 入れた場所と読む場所が食い違う）。
 # ===========================================================================
 T "Get-PluginDir appends the plug-in's own folder"
-CheckEq (Get-PluginDir (Join-Path $Work 'Plug-Ins') 'min-nano_structure') (Join-Path (Join-Path $Work 'Plug-Ins') 'min-nano_structure') 'Plug-Ins -> Plug-Ins\<name>'
+CheckEq (Get-PluginDir (Join-Path $Work 'Plug-Ins') 'min-nano-ifc-import') (Join-Path (Join-Path $Work 'Plug-Ins') 'min-nano-ifc-import') 'Plug-Ins -> Plug-Ins\<name>'
 
 T "Get-PluginDir does not nest when it is already the plug-in's folder"
-$alreadyThere = Join-Path (Join-Path $Work 'Plug-Ins') 'min-nano_structure'
-CheckEq (Get-PluginDir $alreadyThere 'min-nano_structure') $alreadyThere 'already there -> unchanged'
+$alreadyThere = Join-Path (Join-Path $Work 'Plug-Ins') 'min-nano-ifc-import'
+CheckEq (Get-PluginDir $alreadyThere 'min-nano-ifc-import') $alreadyThere 'already there -> unchanged'
 
 T 'Get-PluginZipUrl prefers the exact asset name'
 $relExact = $script:FakeStableJson | ConvertFrom-Json
-CheckEq (Get-PluginZipUrl $relExact 'min-nano_structure') 'https://example.test/dl/min-nano_structure.vlb.zip' 'exact match wins'
+CheckEq (Get-PluginZipUrl $relExact 'min-nano-ifc-import') 'https://example.test/dl/min-nano-ifc-import.vlb.zip' 'exact match wins'
 
 T 'Get-PluginZipUrl still finds the zip after the asset was renamed'
 $relRenamed = @'
@@ -455,7 +455,7 @@ $relRenamed = @'
   ]
 }
 '@ | ConvertFrom-Json
-CheckEq (Get-PluginZipUrl $relRenamed 'min-nano_structure') 'https://example.test/dl/renamed.zip' 'falls back to any *.vlb.zip'
+CheckEq (Get-PluginZipUrl $relRenamed 'min-nano-ifc-import') 'https://example.test/dl/renamed.zip' 'falls back to any *.vlb.zip'
 
 # ===========================================================================
 # 版ごとのアセット — 1 つのリリースに 2026 用（版の印なし `<name>.vlb.zip`）と 2025 用
@@ -467,9 +467,9 @@ $relBoth = @'
 {
   "target_commitish": "abc1234def5678",
   "assets": [
-    { "name": "min-nano_structure.vlb-vw2025.zip",
+    { "name": "min-nano-ifc-import.vlb-vw2025.zip",
       "browser_download_url": "https://example.test/dl/vw2025.zip" },
-    { "name": "min-nano_structure.vlb.zip",
+    { "name": "min-nano-ifc-import.vlb.zip",
       "browser_download_url": "https://example.test/dl/vw2026.zip" }
   ]
 }
@@ -478,7 +478,7 @@ $relOnly2025 = @'
 {
   "target_commitish": "abc1234def5678",
   "assets": [
-    { "name": "min-nano_structure.vlb-vw2025.zip",
+    { "name": "min-nano-ifc-import.vlb-vw2025.zip",
       "browser_download_url": "https://example.test/dl/vw2025.zip" }
   ]
 }
@@ -486,13 +486,13 @@ $relOnly2025 = @'
 
 T 'Get-PluginZipUrl picks the untagged asset for 2026 even when a 2025 one is listed first'
 $VW_TARGET_VERSION = '2026'
-CheckEq (Get-PluginZipUrl ($relBoth | ConvertFrom-Json) 'min-nano_structure') 'https://example.test/dl/vw2026.zip' '2026 -> <name>.vlb.zip'
-CheckEq (Get-PluginZipUrl ($relOnly2025 | ConvertFrom-Json) 'min-nano_structure') $null '2026 never picks the 2025 asset'
+CheckEq (Get-PluginZipUrl ($relBoth | ConvertFrom-Json) 'min-nano-ifc-import') 'https://example.test/dl/vw2026.zip' '2026 -> <name>.vlb.zip'
+CheckEq (Get-PluginZipUrl ($relOnly2025 | ConvertFrom-Json) 'min-nano-ifc-import') $null '2026 never picks the 2025 asset'
 
 T 'Get-PluginZipUrl picks the version-tagged asset for 2025 and never falls back to 2026'
 $VW_TARGET_VERSION = '2025'
-CheckEq (Get-PluginZipUrl ($relBoth | ConvertFrom-Json) 'min-nano_structure') 'https://example.test/dl/vw2025.zip' '2025 -> <name>.vlb-vw2025.zip'
-CheckEq (Get-PluginZipUrl ($script:FakeStableJson | ConvertFrom-Json) 'min-nano_structure') $null 'release without a 2025 asset -> nothing'
+CheckEq (Get-PluginZipUrl ($relBoth | ConvertFrom-Json) 'min-nano-ifc-import') 'https://example.test/dl/vw2025.zip' '2025 -> <name>.vlb-vw2025.zip'
+CheckEq (Get-PluginZipUrl ($script:FakeStableJson | ConvertFrom-Json) 'min-nano-ifc-import') $null 'release without a 2025 asset -> nothing'
 
 T 'q-stable for 2025 reports the 2025 url, or says there is no 2025 build'
 $script:FakeApiFail = $false
@@ -513,14 +513,14 @@ $devRels = @'
 [
   { "tag_name": "dev-feat-9-bbb2222", "name": "Dev: feat (bbb2222)", "target_commitish": "bbb2222ddd",
     "body": "channel=dev\nbranch=feat\n",
-    "assets": [ { "name": "min-nano_structure.vlb.zip", "browser_download_url": "https://example.test/dl/new-2026.zip" },
-                { "name": "min-nano_structure.vlb-vw2025.zip", "browser_download_url": "https://example.test/dl/new-2025.zip" } ] },
+    "assets": [ { "name": "min-nano-ifc-import.vlb.zip", "browser_download_url": "https://example.test/dl/new-2026.zip" },
+                { "name": "min-nano-ifc-import.vlb-vw2025.zip", "browser_download_url": "https://example.test/dl/new-2025.zip" } ] },
   { "tag_name": "dev-feat-9-aaa1111", "name": "Dev: feat (aaa1111)", "target_commitish": "aaa1111ccc",
     "body": "channel=dev\nbranch=feat\n",
-    "assets": [ { "name": "min-nano_structure.vlb.zip", "browser_download_url": "https://example.test/dl/feat-old-2026.zip" } ] },
+    "assets": [ { "name": "min-nano-ifc-import.vlb.zip", "browser_download_url": "https://example.test/dl/feat-old-2026.zip" } ] },
   { "tag_name": "dev-old-8-ccc3333", "name": "Dev: old (ccc3333)", "target_commitish": "ccc3333eee",
     "body": "channel=dev\nbranch=old\n",
-    "assets": [ { "name": "min-nano_structure.vlb.zip", "browser_download_url": "https://example.test/dl/old-2026.zip" } ] }
+    "assets": [ { "name": "min-nano-ifc-import.vlb.zip", "browser_download_url": "https://example.test/dl/old-2026.zip" } ] }
 ]
 '@ | ConvertFrom-Json
 
@@ -540,7 +540,7 @@ CheckEq $builds[1].Url 'https://example.test/dl/old-2026.zip' 'old -> its 2026 a
 # **この仕組みより前のアップデータの選び方**（完全一致 → 末尾 .vlb.zip）では、2025 用の
 # 名前に掛からない。インストール済みの古い 2026 用のアップデータが 2025 用を拾わない根拠。
 T 'the pre-versioning fallback (any *.vlb.zip) cannot match a 2025 asset'
-CheckEq ('min-nano_structure.vlb-vw2025.zip'.EndsWith('.vlb.zip')) $false 'versioned name does not end in .vlb.zip'
+CheckEq ('min-nano-ifc-import.vlb-vw2025.zip'.EndsWith('.vlb.zip')) $false 'versioned name does not end in .vlb.zip'
 
 # ===========================================================================
 # do-install の委譲 — **この変更の要点**。ダウンロードした zip に vw-install.ps1 が入っていたら、
@@ -568,26 +568,26 @@ $VW_PLUGINS_DIR = Join-Path $Work 'plugins-delegated'
 New-Item -ItemType Directory -Force -Path $VW_PLUGINS_DIR | Out-Null
 $env:VW_TEST_MARKER = Join-Path $Work 'installer-ran.txt'
 $DelegatedZip = Join-Path $Work 'delegated.zip'
-New-BuildZipWithInstaller $DelegatedZip 'min-nano_structure' @'
+New-BuildZipWithInstaller $DelegatedZip 'min-nano-ifc-import' @'
 Set-Content -LiteralPath $env:VW_TEST_MARKER -Value 'ran' -NoNewline
 Write-Output 'installed-shell=from-installer'
 Write-Output 'ok'
 '@
 $script:FakeDownloadFail = $false
 $script:FakeDownloadZip = $DelegatedZip
-$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structure')
+$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano-ifc-import')
 CheckContains $out 'installed-shell=from-installer' "the installer's lines are passed through"
 CheckContains $out 'ok' 'ok is passed through'
 CheckEq (Test-Path -LiteralPath $env:VW_TEST_MARKER) $true 'the bundled installer actually ran'
-CheckEq (Test-Path -LiteralPath (Join-Path (Join-Path $VW_PLUGINS_DIR 'min-nano_structure') 'min-nano_structure.vlb')) $false 'the built-in placement was NOT used'
+CheckEq (Test-Path -LiteralPath (Join-Path (Join-Path $VW_PLUGINS_DIR 'min-nano-ifc-import') 'min-nano-ifc-import.vlb')) $false 'the built-in placement was NOT used'
 
 T 'Invoke-DoInstall passes an installer error through unchanged'
 $VW_PLUGINS_DIR = Join-Path $Work 'plugins-delegated-err'
 New-Item -ItemType Directory -Force -Path $VW_PLUGINS_DIR | Out-Null
 $ErrZip = Join-Path $Work 'delegated-err.zip'
-New-BuildZipWithInstaller $ErrZip 'min-nano_structure' "Write-Output 'error=インストーラからの理由'"
+New-BuildZipWithInstaller $ErrZip 'min-nano-ifc-import' "Write-Output 'error=インストーラからの理由'"
 $script:FakeDownloadZip = $ErrZip
-$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structure')
+$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano-ifc-import')
 CheckContains $out 'error=インストーラからの理由' "the installer's error reaches the plug-in"
 CheckNotContains $out 'ok' 'no ok line'
 
@@ -595,11 +595,11 @@ T 'Invoke-DoInstall falls back to its own placement when the installer says noth
 $VW_PLUGINS_DIR = Join-Path $Work 'plugins-mute'
 New-Item -ItemType Directory -Force -Path $VW_PLUGINS_DIR | Out-Null
 $MuteZip = Join-Path $Work 'delegated-mute.zip'
-New-BuildZipWithInstaller $MuteZip 'min-nano_structure' "Write-Output 'something unexpected'"
+New-BuildZipWithInstaller $MuteZip 'min-nano-ifc-import' "Write-Output 'something unexpected'"
 $script:FakeDownloadZip = $MuteZip
-$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano_structure')
+$out = AsText (Invoke-DoInstall 'https://example.test/dl/x.zip' 'min-nano-ifc-import')
 CheckContains $out 'ok' 'the built-in placement reported success'
-CheckEq (Test-Path -LiteralPath (Join-Path (Join-Path $VW_PLUGINS_DIR 'min-nano_structure') 'min-nano_structure.vwpayload')) $true 'a mute installer never counts as done'
+CheckEq (Test-Path -LiteralPath (Join-Path (Join-Path $VW_PLUGINS_DIR 'min-nano-ifc-import') 'min-nano-ifc-import.vwpayload')) $true 'a mute installer never counts as done'
 
 $VW_PLUGINS_DIR = $SavedPluginsDir
 

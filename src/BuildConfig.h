@@ -2,7 +2,7 @@
 //	BuildConfig.h
 //
 //	Central place for the plug-in's build-time identity. There is ONE plug-in
-//	("min-nano_structure"): the release build (from `main`) and the prerelease
+//	("min-nano-ifc-import"): the release build (from `main`) and the prerelease
 //	build (from a pull request) have the same bundle name, .vwr identifier, VCOM
 //	universal names and extension UUIDs, and replace each other when installed.
 //	They are told apart by the release tag (docs/development/auto-update/channels.md).
@@ -13,7 +13,7 @@
 
 #pragma once
 
-#define PLUGIN_VWR_ID "min-nano_structure"
+#define PLUGIN_VWR_ID "min-nano-ifc-import"
 #define PLUGIN_UNIVERSAL_NAME "CExtMenuImportIfc_HomeskzIfcImport"
 #define PLUGIN_UPDATE_UNIVERSAL_NAME "CExtMenuCheckUpdate_MinNanoStructure"
 

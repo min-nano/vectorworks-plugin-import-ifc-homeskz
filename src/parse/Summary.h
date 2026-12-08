@@ -161,7 +161,7 @@ namespace HomeskzIfcImport::parse
 	// 並べるだけ。
 	struct BuildInfo
 	{
-		std::string plugin;	 // プラグイン名（"min-nano_structure" / "…Dev"）
+		std::string plugin;	 // プラグイン名（"min-nano-ifc-import" / "…Dev"）
 		std::string channel; // 配布チャンネル（"stable" / "dev"）
 		std::string commit; // ビルドの短い識別子（git コミット。ローカルは "local"）
 		std::string branch;	  // ビルド元のブランチ
