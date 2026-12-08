@@ -73,3 +73,17 @@ Document（命令セット。プレーンな構造体の集まり）
    ▼
 VectorWorks ネイティブオブジェクト
 ```
+
+---
+
+## ライセンス
+
+[Apache License 2.0](LICENSE) です。著作権の表示は [NOTICE](NOTICE) に記載しています。
+次のものは本ライセンスの対象外です（いずれもテストと実機確認の入力として置いているもので、
+権利はそれぞれの権利者にあります。一覧は [NOTICE](NOTICE)）。
+
+- `tests/fixtures/` の IFC（`minimal_grid.ifc` を除く）— ホームズ君構造EX のサンプルデータを
+  書き出したもの
+- `tests/fixtures/Default_2025.sta` / `Default_2026.sta` — Vectorworks のテンプレート
+- Vectorworks SDK — 本リポジトリには含まれません（Vectorworks, Inc. の条件で配布されている
+  SDK を別途取得してビルドします）
