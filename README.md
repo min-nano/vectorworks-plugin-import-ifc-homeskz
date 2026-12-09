@@ -1,7 +1,11 @@
-# みんなの IFC 取り込み（Vectorworks 2026 プラグイン）
+# みんなの IFC 取り込み（Vectorworks 2025・2026 プラグイン）
 
 **ホームズ君構造EX 対応**の、木造軸組の構造 IFC を Vectorworks の図面へ取り込む
-Vectorworks 2026 用のネイティブプラグイン（C++ SDK 製）です。
+Vectorworks 2025・2026 用のネイティブプラグイン（C++ SDK 製）です。リポジトリ名
+（`vectorworks-plugin-import-ifc-homeskz`）はこの機能を表したもので、プラグインの
+ファイル名・フォルダ名は `min-nano-ifc-import`、Vectorworks での表示名は「みんなの IFC 取り込み」です。
+
+インストールは、リリースに置いてあるインストーラで行います（[インストール](docs/user-guide/install.md#インストーラで入れる通常の手順)）。
 
 > 「ホームズ君」「ホームズ君構造EX」は株式会社インテグラルの商標または登録商標です。
 > 本ツールは同社とは関係のない非公式のツールで、同社が提供・保証するものではありません。
@@ -30,7 +34,7 @@ View 2.0）を読み込み、Vectorworks 2026 の**ネイティブオブジェ�
 までが一度に作成されます。取り込んだものは編集可能なネイティブオブジェクトなので、
 そのまま Vectorworks 上で修正・出図できます。
 
-**macOS と Windows の両方**に対応します（Vectorworks 2026 が対応する 2 プラットフォーム）。
+**macOS と Windows の両方**に対応します（Vectorworks 2025・2026 が対応する 2 プラットフォーム）。
 
 ## 使い方とドキュメント
 
@@ -40,7 +44,7 @@ View 2.0）を読み込み、Vectorworks 2026 の**ネイティブオブジェ�
 | --- | --- |
 | [取り込むもの](docs/user-guide/import-contents.md) | IFC 側の要素と図面にできるものの対応・配置先レイヤ・できあがる図面の構造（レイヤ・クラス・構造材の端点・シートレイヤ・縮尺・図面枠・寸法） |
 | [使い方](docs/user-guide/usage.md) | 1. 図面側で用意しておくもの／2. 実行する（設定ダイアログ・軸組図にする通り）／3. 取り消す／4. うまくいかないとき／5. 困ったときは（ログをコピーして貼る） |
-| [インストール](docs/user-guide/install.md) | stable と dev・置き場所・2 つのファイルで 1 つのプラグイン・インストーラ・macOS / Windows の手作業の手順 |
+| [インストール](docs/user-guide/install.md) | インストーラでの入れ方・未署名のプラグインの有効化・stable と dev・置き場所・2 つのファイルで 1 つのプラグイン・インストーラ・macOS / Windows の手作業の手順 |
 | [アップデート](docs/user-guide/update.md) | 「アップデータを確認」・取り込み時の確認・ふつうは再起動が要らないこと |
 | [既知の制限](docs/user-guide/known-limitations.md) | 対応しない IFC・描画の制約・手作業で修正するところ |
 
@@ -71,9 +75,9 @@ IFC ファイル
    │  Phase 1: parse （SDK 非依存）
    ▼
 Document（命令セット。プレーンな構造体の集まり）
-   │  Phase 2: draw （VectorWorks SDK のみに依存）
+   │  Phase 2: draw （Vectorworks SDK のみに依存）
    ▼
-VectorWorks ネイティブオブジェクト
+Vectorworks ネイティブオブジェクト
 ```
 
 ---
