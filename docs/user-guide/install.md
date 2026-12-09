@@ -2,6 +2,39 @@
 
 （利用者向けのページの一覧は [`README.md`](../../README.md#使い方とドキュメント)）
 
+## インストーラで入れる（通常の手順）
+
+Vectorworks を終了してから、使用している Vectorworks の版に合わせて次を実行します。最新の stable を
+`Plug-Ins/min-nano-ifc-import/` へ配置します。
+
+```sh
+# --- macOS（ターミナル）---------------------------------------------------------
+curl -fsSLO https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases/latest/download/vw-install.sh
+bash vw-install.sh              # Vectorworks 2026
+bash vw-install.sh --vw 2025    # Vectorworks 2025
+```
+
+```pwsh
+# --- Windows（PowerShell）-------------------------------------------------------
+iwr -UseBasicParsing -OutFile vw-install.ps1 `
+  https://github.com/min-nano/vectorworks-plugin-import-ifc-homeskz/releases/latest/download/vw-install.ps1
+powershell -ExecutionPolicy Bypass -File vw-install.ps1            # Vectorworks 2026
+powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Vw 2025   # Vectorworks 2025
+```
+
+続いて次の 2 つを行います。
+
+1. **Vectorworks を起動し、プラグインを有効化します。** このプラグインは**未署名**（Apple Developer ID
+   署名なし、Vectorworks 開発者クレデンシャルなし）で配布されるため、Vectorworks は起動時に
+   「開発元不明のプラグイン」の確認を表示し、プラグインを「無効」とすることがあります。その場合は
+   `min-nano-ifc-import` を選択して「有効化」し、Vectorworks を再起動します。未署名のプラグインでは
+   想定どおりの挙動です。
+2. **コマンドをワークスペースに追加します**（下記「macOS」の手順 4）。
+
+以下は、配布物の構成・stable と dev・インストーラの詳しい指定・手作業での配置の説明です。
+
+## 配布物とチャンネル
+
 このプラグインは**未署名**（Apple Developer ID 署名なし、Vectorworks
 開発者クレデンシャルなし）で配布されます。
 
@@ -58,7 +91,7 @@ stable へ戻すには、stable を入れ直します。
 です（[「アップデート」](update.md)）。`.vwpayload` は Vectorworks から見ればただのファイルなので、
 プラグインとして二重に読み込まれることはありません。
 
-## いちばん簡単な入れ方: インストーラを使う
+## インストーラの詳細
 
 **リリースにはインストーラのスクリプトが一緒に置いてあります。** これを落として実行すれば、
 配布 zip の取得・展開・隔離解除・アドホック署名・`Plug-Ins` への配置まで全部やります。
