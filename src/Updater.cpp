@@ -452,10 +452,11 @@ namespace
 				return "";
 			const std::string version = TargetVersionText();
 #if GS_WIN
-			std::ifstream in(Widen(dir + "\\" + CliInstallRecordName(version)), std::ios::binary);
+			const std::wstring path = Widen(dir + "\\" + CliInstallRecordName(version));
 #else
-			std::ifstream in(dir + "/" + CliInstallRecordName(version), std::ios::binary);
+			const std::string path = dir + "/" + CliInstallRecordName(version);
 #endif
+			const std::ifstream in(path, std::ios::binary);
 			if (!in)
 				return "";
 			std::ostringstream content;
