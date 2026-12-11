@@ -64,3 +64,4 @@
 | [殻まで変わったときの再起動](development/auto-update/restart.md) | `CloseAllFilesAndQuitVectorworks`・以前は SDK に依頼できなかった経緯 |
 | [Vectorworks の版ごとのアセット（2026 / 2025）](development/auto-update/versions.md) | アセットの名前（版の印を末尾より前に置く理由）・`VW_TARGET_VERSION` で選ぶ順・移行・次の版 |
 | [スクリプトを直接実行する（手動 CLI）](development/auto-update/manual-cli.md) | `vw-install` / `vw-uninstall` / `vw-update` の手動実行 |
+| [cli（`vw2026 install`）で入れる](development/auto-update/cli-install.md) | リリースのマニフェスト（`vw2026.json`・`vw2025.json`）・`live` を書かない理由・cli で入れたものを自前のアップデータが更新しないこと・移り方 |

@@ -473,4 +473,26 @@ namespace HomeskzIfcImport::UpdaterParse
 			return true;
 		return runningShellId != installedShellId;
 	}
+
+	// ---------------------------------------------------------------------
+	// cli（vw2026 / vw2025）でインストールされたかの判定。
+	// ---------------------------------------------------------------------
+
+	// **cli のインストールの記録のファイル名**（`vw2026-install.json` / `vw2025-install.json`）。
+	// 記録はプラグインのフォルダの直下に cli が置く（cli の docs/registry.md「インストールの
+	// 記録」）。targetVersion は殻がビルドされた Vectorworks の版（"2026" / "2025"）。
+	inline std::string CliInstallRecordName(const std::string& targetVersion)
+	{
+		return "vw" + targetVersion + "-install.json";
+	}
+
+	// **記録の中身が cli の書いたものか。** cli の記録は必ず `record_version` を持つ。
+	// 以前、cli のツールを実機で試すために手で置いた空の記録（`{}`。
+	// docs/dev-notes/design/cli-provider.md）は cli が入れたものではないので、偽を返す
+	// （それを理由に自前のアップデータを止めない）。JSON は解析せず、鍵の有無だけを見る
+	// （殻に JSON の解析を持ち込まない。cli 以外がこの名前のファイルを置くことは無い）。
+	inline bool IsCliInstallRecord(const std::string& content)
+	{
+		return content.find("\"record_version\"") != std::string::npos;
+	}
 } // namespace HomeskzIfcImport::UpdaterParse

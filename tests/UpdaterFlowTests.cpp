@@ -116,6 +116,13 @@ namespace
 			return dropAnswer;
 		}
 
+		// cli でインストールされたときのコマンド名（空なら自前のインストール）。
+		std::string cliInstaller;
+		std::string CliInstaller() override
+		{
+			return cliInstaller;
+		}
+
 		// Convenience: how many times a given mode was invoked.
 		int CountScript(const std::string& mode) const
 		{
@@ -920,3 +927,48 @@ TEST(install_without_a_shell_line_falls_back_to_restart)
 // ---------------------------------------------------------------------------
 
 TEST_MAIN();
+
+// ---------------------------------------------------------------------------
+// cli（vw2026 / vw2025）でインストールされたとき
+// ---------------------------------------------------------------------------
+
+TEST(stable_manual_check_defers_to_cli_when_installed_by_cli)
+{
+	FakeHost h;
+	h.cliInstaller = "vw2026";
+	CHECK(RunStableUpdateCheckWith(h, UpdateCheckKind::Manual, kRunningShell));
+	// 同梱スクリプトを呼ばず（＝何もインストールしない）、cli で更新するよう案内する。
+	CHECK(h.scriptCalls.empty());
+	CHECK_EQ(h.informs.size(), 1u);
+	CHECK_EQ(h.informs[0][0],
+			 std::string("みんなの IFC 取り込みは vw2026 でインストールされています。"));
+	CHECK(h.informs[0][1].find("vw2026 install min-nano-ifc-import@latest") != std::string::npos);
+	CHECK_EQ(h.askCount, 0);
+}
+
+TEST(stable_silent_check_defers_to_cli_without_a_word)
+{
+	FakeHost h;
+	h.cliInstaller = "vw2025";
+	CHECK(RunStableUpdateCheckWith(h, UpdateCheckKind::Silent, kRunningShell));
+	CHECK(h.scriptCalls.empty());
+	CHECK(h.informs.empty());
+	CHECK_EQ(h.askCount, 0);
+}
+
+TEST(dev_checks_defer_to_cli_when_installed_by_cli)
+{
+	FakeHost h;
+	h.cliInstaller = "vw2025";
+	CHECK(RunDevUpdateCheckWith(h, UpdateCheckKind::Manual, "main", "abc1234", kRunningShell));
+	CHECK(h.scriptCalls.empty());
+	CHECK_EQ(h.pickCount, 0);
+	CHECK_EQ(h.informs.size(), 1u);
+	CHECK(h.informs[0][1].find("vw2025 install min-nano-ifc-import@latest") != std::string::npos);
+
+	FakeHost s;
+	s.cliInstaller = "vw2026";
+	CHECK(RunDevUpdateCheckWith(s, UpdateCheckKind::Silent, "main", "abc1234", kRunningShell));
+	CHECK(s.scriptCalls.empty());
+	CHECK(s.informs.empty());
+}

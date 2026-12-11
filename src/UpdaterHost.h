@@ -71,6 +71,14 @@ namespace HomeskzIfcImport
 		// still get the usual save prompt, and backing out there simply leaves the
 		// old build running until the next start-up.
 		virtual bool Restart() = 0;
+
+		// **このプラグインを cli（vw2026 / vw2025）がインストールしたなら、その CLI の
+		// コマンド名**（"vw2026" / "vw2025"）。そうでなければ空。プラグインのフォルダの
+		// 直下にある cli のインストールの記録で判定する（src/UpdaterParse.h の
+		// IsCliInstallRecord）。cli で入れたものは cli で更新する約束なので（cli の
+		// docs/registry.md「提供側への要件」の「独自のインストーラ・アップデータと併用しない」）、
+		// 空でなければ更新の流れは何もインストールしない。
+		virtual std::string CliInstaller() = 0;
 	};
 
 	// **更新の確認をどこから実行したか。** 異なるのは「新しいビルドが無かった」
@@ -102,6 +110,9 @@ namespace HomeskzIfcImport
 	// インストールできなかったときだけ false（呼び出し側は取り込みを見送る。
 	// src/Extensions/ExtMenu.cpp）。
 	// 結末そのものはその場のダイアログで伝え終えている。
+	// **cli でインストールされたプラグインでは、どちらの流れも何もしない**
+	// （IUpdaterHost::CliInstaller）。Manual なら cli で更新するよう案内し、Silent なら
+	// 何も表示しない。いずれも取り込みへ進んでよい（true）。
 	bool RunStableUpdateCheckWith(IUpdaterHost& host, UpdateCheckKind kind,
 								  const std::string& runningShellId);
 

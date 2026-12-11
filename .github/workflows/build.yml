@@ -800,11 +800,13 @@ jobs:
       # Only the tag generator needs the repository (scripts/dev-tag.sh). Check it out
       # BEFORE downloading the artifacts: actions/checkout cleans the workspace, which
       # would delete dist/.
-      - name: Check out the tag generator
-        if: github.event_name == 'pull_request'
+      # cli のマニフェストを書き出すスクリプト（scripts/manifest/vw_manifest.py）も同じく。
+      - name: Check out the tag generator and the manifest writer
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: scripts/dev-tag.sh
+          sparse-checkout: |
+            scripts/dev-tag.sh
+            scripts/manifest/vw_manifest.py
           sparse-checkout-cone-mode: false
 
       # Pull both build jobs' zips into a single dist/ folder. The macOS job
@@ -843,6 +845,30 @@ jobs:
 
       - name: List downloaded assets
         run: ls -l dist dist-vw2025
+
+      # **cli（vw2026 / vw2025）のマニフェストを書き出す**（docs/development/auto-update/cli-install.md）。
+      # cli の `vw2026 install min-nano-ifc-import@<タグ>` がリリースのアセット `vw2026.json`
+      # （2025 は `vw2025.json`）を読む。タグはこの後の公開と同じ規則で決める（main は
+      # 0.0.0-<短い sha>、PR は scripts/dev-tag.sh）。zip が cli の規則に合わなければ、公開する前に
+      # ここで止める（利用者の install で初めて失敗させないため）。
+      - name: Write cli manifests
+        env:
+          GH_EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          short="${BUILD_SHA:0:7}"
+          if [ "$GH_EVENT" = "pull_request" ]; then
+            tag="$(scripts/dev-tag.sh "$BUILD_BRANCH" "$PR_NUMBER" "$short")"
+          else
+            tag="0.0.0-${short}"
+          fi
+          python3 scripts/manifest/vw_manifest.py --repo "$GITHUB_REPOSITORY" --tag "$tag" \
+            --mac-zip dist/min-nano-ifc-import.vwlibrary.zip \
+            --windows-zip dist/min-nano-ifc-import.vlb.zip > dist/vw2026.json
+          python3 scripts/manifest/vw_manifest.py --repo "$GITHUB_REPOSITORY" --tag "$tag" \
+            --mac-zip dist-vw2025/min-nano-ifc-import.vwlibrary-vw2025.zip \
+            --windows-zip dist-vw2025/min-nano-ifc-import.vlb-vw2025.zip > dist/vw2025.json
+          cat dist/vw2026.json dist/vw2025.json
 
       - name: Publish release (main)
         # Runs on a push to main, and when stable-release-healthcheck.yml (scheduled
@@ -883,6 +909,8 @@ jobs:
               "dist/vw-install.ps1" \
               "dist/vw-uninstall.sh" \
               "dist/vw-uninstall.ps1" \
+              "dist/vw2026.json" \
+              "dist/vw2025.json" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$BUILD_SHA" \
               --title "Stable (${short})" \
@@ -969,6 +997,8 @@ jobs:
             "dist/vw-install.ps1" \
             "dist/vw-uninstall.sh" \
             "dist/vw-uninstall.ps1" \
+            "dist/vw2026.json" \
+            "dist/vw2025.json" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$BUILD_SHA" \
             --title "Dev: ${branch} (${short})" \

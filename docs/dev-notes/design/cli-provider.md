@@ -47,10 +47,11 @@ vw2026 call --session … <フォルダ名>.import_ifc '{"ifc":"/Users/me/house.
 | `ifc_summary` の全体と `import_ifc` の引数の検証・成否（SDK 非依存） | `src/parse/CliTools.{h,cpp}` |
 | `import_ifc` の入口（前面の図面へダイアログなしで取り込む） | `src/draw/CliImport.{h,cpp}` |
 
-本プラグインはまだ `vw2026 install` で配布していません（独自のインストーラとアップデータを持つ）。cli は
-**インストールの記録（`vw2026-install.json`・`vw2025-install.json`）と `cli-tools.json` の両方がある**フォルダのみを提供者と
-するので、**既定のレジストリへの掲載と配布方法の移行**（cli の issue #135）までは、実機での確認のために記録を手で置きます
-（[実機での確認](#実機での確認)）。
+cli は**インストールの記録（`vw2026-install.json`・`vw2025-install.json`）と `cli-tools.json` の両方がある**フォルダのみを
+提供者とします。**`vw2026 install` で入れれば記録が置かれる**ので、そのままツールを呼べます
+（[cli で入れる](../../development/auto-update/cli-install.md)。cli の issue #135）。自前のインストーラで入れたものには記録が
+無いので、実機での確認のために記録を手で置きます（[実機での確認](#実機での確認)。手で置く空の記録は、自前のアップデータを
+止めない）。
 
 ## 決めたこと
 
@@ -106,7 +107,7 @@ vw2026 call --session … <フォルダ名>.import_ifc '{"ifc":"/Users/me/house.
 PR のプレリリース（dev ビルド）を「アップデータを確認」で入れると、**殻が変わるので Vectorworks の再起動を求められます**
 （ルーチンの登録は殻にある）。cli の PR #158 のプレリリース（`ProviderLink` の実装）を `vw2026 install` で入れておきます。
 
-1. インストールの記録を手で置く（cli の issue #135 で配布方法を移行するまでの暫定。内容は読まれないが、
+1. 自前のインストーラで入れた場合は、インストールの記録を手で置く（`vw2026 install` で入れた場合は不要。内容は読まれないが、
    `vw2026 uninstall` がこのフォルダを消さないよう、記録の形を持たない `{}` にする）。
 
    ```bash

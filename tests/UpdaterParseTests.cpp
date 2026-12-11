@@ -691,6 +691,22 @@ TEST(needs_restart_is_false_only_when_both_shells_are_known_and_equal)
 	CHECK(NeedsRestartAfterInstall("", ""));
 }
 
+TEST(cli_install_record_is_named_after_the_cli_of_the_edition)
+{
+	CHECK_EQ(CliInstallRecordName("2026"), "vw2026-install.json");
+	CHECK_EQ(CliInstallRecordName("2025"), "vw2025-install.json");
+}
+
+TEST(only_a_record_written_by_cli_counts_as_installed_by_cli)
+{
+	// cli の記録（docs/registry.md「インストールの記録」の例の形）。
+	CHECK(IsCliInstallRecord(
+		"{\n  \"record_version\": 1,\n  \"name\": \"min-nano-ifc-import\"\n}\n"));
+	// 実機で cli のツールを試すために手で置いた空の記録は cli のものではない。
+	CHECK(!IsCliInstallRecord("{}\n"));
+	CHECK(!IsCliInstallRecord(""));
+}
+
 // ---------------------------------------------------------------------------
 
 TEST_MAIN();
