@@ -99,6 +99,7 @@
 | 耐力壁 PIO の登録名・パラメータ名・PIO が自分の描画結果へ与えるクラス（伏図記号／面材の表・裏）・伏図記号のシンボル定義名（`kShearMarkBraceSymbol` / `kShearMarkPanelSymbol`）と記号の寸法（`kShearMarkTriangleLength` / `kShearMarkTriangleHeight` / `kShearMarkCircleDiameter`） | `Extensions/ExtShearWall.h` |
 | CLI（vw2026）へ公開するツールの表（ツール名・ルーチン名 `MinNanoStructure_<ツール>`・引数の名前と型・振り分けの添字）と成否の JSON（`statusOk` / `statusError`。殻も本体も使う） | `CliRoutines.h`（SDK にも core にも依存しない。配布 zip に入れる記述は `resources/cli-tools.json` で、一致は `CliToolsTests` が確かめる） |
 | CLI のルーチンの登録（`kVLIBScopeUniversal`）と本体への取り次ぎ（引数の型の確認・`payload_unavailable`） | `Extensions/ExtCliLibrary` |
+| cli でインストールされたかの判定（記録のファイル名 `CliInstallRecordName`・cli の記録か `IsCliInstallRecord`）と、そのとき自前のアップデータが更新しないこと（`DeferToCli`） | `UpdaterParse.h`・`UpdaterFlow.cpp`（記録を読むのは `Updater.cpp` の `CVectorworksUpdaterHost::CliInstaller`。[cli で入れる](auto-update/cli-install.md)） |
 
 **`tests/`・`scripts/`**
 
@@ -110,6 +111,7 @@
 | 実機確認のテンプレート（取り込む図面を開く `.sta`。M40） | `tests/fixtures/Default_2025.sta`（Vectorworks 2025）・`tests/fixtures/Default_2026.sta`（2026） |
 | GitHub のトークン（キーチェーン／DPAPI の保存先・探索順・`gh` の探し場所）。`vw-update` が source する | `scripts/vw-token.{sh,ps1}` |
 | Vectorworks の版ごとの配布 zip の選び方（版の印を持たない版 `VW_UNTAGGED_VERSION`・自分の版 → 印の無いもの（2026 のときだけ）の順・別の版へ倒さない） | `vw-update` の `plugin_zip_url`（Windows は `Get-PluginZipUrl`）。インストーラの `release_zip` / `Get-ReleaseZip` は単独で配られて他を読み込めないので、同じ規則を写して持つ（[版ごとのアセット](auto-update/versions.md)） |
+| cli のマニフェスト（`vw2026.json`・`vw2025.json`）の書き出しと、配布 zip が cli の規則に合うかの検査 | `scripts/manifest/vw_manifest.py`（`build.yml` の `release` が公開の直前に呼ぶ） |
 | GitHub へのアクセスに失敗したときの理由の文面（HTTP の番号・curl の終了コード・API 制限といつ戻るか） | `vw-update` の `http_reason` / `curl_reason`（Windows は `Get-ApiFailureReason`）。呼び出し側は `api_error` で 1 行に添えるだけ |
 
 補足:

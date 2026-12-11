@@ -168,11 +168,32 @@ namespace HomeskzIfcImport
 							"お手数ですが、手動で Vectorworks を再起動してください。\n"
 							"（更新自体は完了しているので、次回の起動で反映されます）");
 		}
+
+		// **cli でインストールされたなら、自前のアップデータは何もしない。** 自前の
+		// インストーラはフォルダごと置き換えるので、cli の記録が消え、以後 cli で更新も
+		// アンインストールもできなくなる（cli は記録の無いフォルダに触れない）。そこで更新は
+		// cli に任せ、Manual のときだけその手順を案内する。戻り値は「cli に任せた」。
+		bool DeferToCli(IUpdaterHost& host, UpdateCheckKind kind)
+		{
+			const std::string cli = host.CliInstaller();
+			if (cli.empty())
+				return false;
+			if (kind == UpdateCheckKind::Manual)
+				host.Inform(std::string(kStableDisplayName) + "は " + cli +
+								" でインストールされています。",
+							"更新は Vectorworks を終了してから、次のコマンドで行ってください"
+							"（開発版は @ の後にタグを指定します）。\n" +
+								cli + " install " + kPluginName + "@latest");
+			return true;
+		}
 	} // namespace
 
 	bool RunStableUpdateCheckWith(IUpdaterHost& host, UpdateCheckKind kind,
 								  const std::string& runningShellId)
 	{
+		if (DeferToCli(host, kind))
+			return true;
+
 		std::string out;
 		if (!host.RunScript({"q-stable"}, out))
 		{
@@ -222,6 +243,9 @@ namespace HomeskzIfcImport
 							   const std::string& shellBranch, const std::string& shellCommit,
 							   const std::string& runningShellId)
 	{
+		if (DeferToCli(host, kind))
+			return true;
+
 		std::string out;
 		if (!host.RunScript({"q-dev"}, out))
 		{

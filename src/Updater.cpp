@@ -26,6 +26,8 @@
 
 #include <array>
 #include <cstdio>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -439,6 +441,27 @@ namespace
 		bool DropLoadedPayload() override
 		{
 			return HomeskzIfcImport::ReleaseLoadedPayload();
+		}
+
+		// プラグインのフォルダ（mac はバンドルの隣、Windows はモジュールの隣）の直下にある
+		// cli のインストールの記録を読む。読めなければ空（＝自前のアップデータで更新する）。
+		std::string CliInstaller() override
+		{
+			const std::string dir = BundlePluginsDir();
+			if (dir.empty())
+				return "";
+			const std::string version = TargetVersionText();
+#if GS_WIN
+			const std::wstring path = Widen(dir + "\\" + CliInstallRecordName(version));
+#else
+			const std::string path = dir + "/" + CliInstallRecordName(version);
+#endif
+			const std::ifstream in(path, std::ios::binary);
+			if (!in)
+				return "";
+			std::ostringstream content;
+			content << in.rdbuf();
+			return IsCliInstallRecord(content.str()) ? "vw" + version : "";
 		}
 	};
 } // namespace

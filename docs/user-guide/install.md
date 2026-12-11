@@ -33,6 +33,24 @@ powershell -ExecutionPolicy Bypass -File vw-install.ps1 -Vw 2025   # Vectorworks
 
 以下は、配布物の構成・stable と dev・インストーラの詳しい指定・手作業での配置の説明です。
 
+## cli で入れる
+
+[コマンドラインプラグイン](https://github.com/min-nano/vectorworks-plugin-command-line-interface)の CLI
+（`vw2026` / `vw2025`）を使っている場合は、それで入れることもできます。min-nano のレジストリを指定して、
+Vectorworks を終了してから実行します。
+
+```sh
+export VW2026_REGISTRY=https://raw.githubusercontent.com/min-nano/vectorworks-plugin-command-line-interface/main/registry/vw2026.json
+vw2026 install min-nano-ifc-import@latest
+# {"outcome":"installed","name":"min-nano-ifc-import",…}
+```
+
+- Vectorworks 2025 では `VW2025_REGISTRY`・`vw2025.json`・`vw2025` に置き換えます。
+- **cli で入れたものは cli で更新します**（`vw2026 install min-nano-ifc-import@latest`）。メニュー「アップデータを
+  確認」は更新せず、このコマンドを案内します（[アップデート](update.md)）。
+- 上の「インストーラで入れる」で既に入れている場合は、cli は同じ名前のフォルダを上書きしません。先にアンインストーラ
+  （下記「インストーラの詳細」の `vw-uninstall`）で取り除いてから実行します。
+
 ## 配布物とチャンネル
 
 このプラグインは**未署名**（Apple Developer ID 署名なし、Vectorworks
