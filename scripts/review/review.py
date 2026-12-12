@@ -62,9 +62,12 @@ Opus と指定するサブエージェントであり、指揮役が行うのは
 ため。Agent ツールでモデルを指定せずに起動したサブエージェントは指揮役のモデルで動作するので、手順の
 指定するモデルを必ず指定させる。Sonnet の指揮役は、変更が小さいと判断するとサブエージェントを起動せずに
 自身で差分を読んで結論を出すことがあったため（手順の 4 を省略した「指摘なし」は、手順の通りに確認した
-結果ではない）、指揮役のサブエージェントの起動をフック（PreToolUse）で記録し、手順の 3 と 4 の担当（Sonnet
-を 3 つと Opus を 2 つ）が起動されるまではコメントのツールが投稿を受け付けない（AgentLaunches）。モデルを指定
-しない起動もフックが拒否する。
+結果ではない）、指揮役のサブエージェントの起動をフック（PreToolUse）で記録し、手順の 3 と 4 の担当（要約の
+Sonnet を 1 つ、CLAUDE.md の確認の Sonnet とバグの確認の Opus を 2 つずつ）が起動されるまではコメントの
+ツールが投稿を受け付けない（AgentLaunches）。担当の区別は、Agent ツールの description の先頭に付けさせる
+役割の名前（AGENT_ROLES）で行い、役割の名前が無い起動と、役割に対して手順の指定と異なるモデルの起動はフックが
+拒否する。モデルごとの数のみでは、手順の 5 の検証の担当（Sonnet / Opus）で数が満たされ、手順の 4 を省略
+しても投稿できるためである（再レビューでは前回の指摘を手順の 5 で検証するため、4 を省略しても 5 は起動される）。
 
 再レビュー（前回の判定から head が変化した場合）では、PREVIOUS_SHA（前回の判定を出した時点の head）と
 HEAD_SHA を受け取り、再レビューで変更する点（前回からの変更のみを確認する・前回の指摘が残っていないか
@@ -162,33 +165,52 @@ summary_comments: list[dict[str, Any]] = []
 secrets: set[str] = {GITHUB_TOKEN, OIDC_REQUEST_TOKEN, OAUTH_TOKEN}
 
 
-# 手順の 3 と 4 が起動するサブエージェントのモデルごとの数（AgentLaunches）。手順の 3 は Sonnet を 1 つ、
-# 4 は Sonnet（CLAUDE.md の確認）と Opus（バグの確認）を 2 つずつ起動する。
-REQUIRED_AGENTS = {"sonnet": 3, "opus": 2}
+# サブエージェントの役割（冒頭の注釈）。役割の名前（Agent ツールの description の先頭に付けさせる）・
+# 手順が指定するモデル・投稿までに必要な起動の数。手順の 2 は、通常はこのスクリプトが済ませる（prefetched_steps）。
+AGENT_ROLES = (
+    ("step 2", ("haiku",), 0),
+    ("step 3", ("sonnet",), 1),
+    ("step 4 CLAUDE.md", ("sonnet",), 2),
+    ("step 4 bugs", ("opus",), 2),
+    ("step 5", ("sonnet", "opus"), 0),
+)
+# 指揮役への指示と、フックが拒否する理由に含める役割の説明。
+ROLE_GUIDE = (
+    "start the Agent tool's `description` with the agent's role label and set `model` to the "
+    "model of that role: `step 3:` (model sonnet, the change summary), `step 4 CLAUDE.md:` "
+    "(model sonnet, two agents), `step 4 bugs:` (model opus, two agents), `step 5:` (model opus "
+    "to validate a bug, sonnet to validate a CLAUDE.md issue), and `step 2:` (model haiku) only "
+    "if step 2 has to run"
+)
 
 
 class AgentLaunches:
-    """指揮役が起動したサブエージェントのモデルごとの数（冒頭の注釈）。
-
-    手順の 5（Opus / Sonnet）の起動も数えるが、5 は 4 の指摘を確認するものであり、4 を省略すれば
-    起動されないため、4 を省略したまま条件を満たすことは無い。
-    """
+    """指揮役が起動したサブエージェントの役割ごとの数（冒頭の注釈）。"""
 
     def __init__(self) -> None:
         self.counts: dict[str, int] = {}
 
-    def record(self, model: str) -> None:
-        # 別名（sonnet）と完全な ID（claude-sonnet-…）のいずれも受け付ける。
-        for family in REQUIRED_AGENTS:
-            if family in model.lower():
-                self.counts[family] = self.counts.get(family, 0) + 1
+    def check(self, description: str, model: str) -> str:
+        """起動を記録する。拒否する場合はその理由（記録しない）、記録した場合は空文字列。"""
+        for label, families, _ in AGENT_ROLES:
+            # 名前の直後は「:」のほか空白・括弧なども受け付ける（「step 4 bugs (agent 3): …」）。
+            if re.match(rf"{re.escape(label)}(?![A-Za-z0-9.])", description, re.IGNORECASE):
+                # 別名（sonnet）と完全な ID（claude-sonnet-…）のいずれも受け付ける。
+                if not any(family in model.lower() for family in families):
+                    return (
+                        f"The procedure runs `{label}` agents on {' or '.join(families)}: set "
+                        f"`model` accordingly ({ROLE_GUIDE}), then launch it again."
+                    )
+                self.counts[label] = self.counts.get(label, 0) + 1
+                return ""
+        return f"Not launched: {ROLE_GUIDE}. Then launch it again."
 
     def missing(self) -> str:
-        """足りない起動の説明。足りていれば空文字列。"""
+        """投稿までに足りない起動の説明。足りていれば空文字列。"""
         return ", ".join(
-            f"{need - self.counts.get(family, 0)} more {family}"
-            for family, need in REQUIRED_AGENTS.items()
-            if self.counts.get(family, 0) < need
+            f"{need - self.counts.get(label, 0)} more `{label}`"
+            for label, _, need in AGENT_ROLES
+            if self.counts.get(label, 0) < need
         )
 
 
@@ -352,15 +374,12 @@ def not_reviewed_yet() -> dict[str, Any] | None:
     missing = agent_launches.missing()
     if not missing:
         return None
-    print(
-        f"refused a comment: the step 3 and 4 agents have not been launched ({missing})", flush=True
-    )
+    print(f"refused a comment: the step 3 and 4 agents have not run ({missing})", flush=True)
     return text_result(
-        "Not posted: the review has not followed the procedure. Launch the step 3 summary agent "
-        "(model sonnet) and the four step 4 review agents with the Agent tool (two with model "
-        "sonnet for CLAUDE.md compliance, two with model opus for bugs; still needed: "
-        f"{missing}), then run step 5 on what they report, before posting any comment. Do not "
-        "review the diff yourself instead.",
+        "Not posted: the review has not followed the procedure. Run step 3 and the four step 4 "
+        f"review agents with the Agent tool (still needed: {missing}; {ROLE_GUIDE}), then run "
+        "step 5 on what they report, before posting any comment. Do not review the diff yourself "
+        "instead.",
         is_error=True,
     )
 
@@ -578,11 +597,11 @@ def procedure() -> str:
 ORCHESTRATION = (
     "You are the orchestrator and run on a smaller model than some of the subagents need. Launch "
     "every subagent with the Agent tool's `model` parameter set to the model the procedure names "
-    "for it (haiku, sonnet or opus). Never leave it unset: a subagent launched without it runs on "
-    "your model instead of the one the procedure names. Run steps 3, 4 and 5 with subagents as "
-    "the procedure says, however small or obviously correct the change looks: do not read the "
-    "diff and decide on the findings yourself instead. The comment tools refuse to post until the "
-    "step 3 agent (sonnet) and the four step 4 agents (two sonnet, two opus) have been launched."
+    "for it: a subagent launched without it runs on your model instead. For every launch, "
+    f"{ROLE_GUIDE}; the tool refuses other launches. Run steps 3, 4 and 5 with subagents as the "
+    "procedure says, however small or obviously correct the change looks: do not read the diff "
+    "and decide on the findings yourself instead. The comment tools refuse to post until the "
+    "step 3 agent and the four step 4 agents have been launched."
 )
 
 # PR の説明を囲む区切り。説明の中に終わりの区切りがあっても囲みを抜けないよう、説明からは除去する。
@@ -916,24 +935,29 @@ async def main() -> int:
 async def record_agent_launch(
     input_data: Any, tool_use_id: str | None, context: Any
 ) -> dict[str, Any]:
-    """指揮役のサブエージェントの起動を記録する（冒頭の注釈）。モデルを指定しない起動は拒否する。"""
+    """指揮役のサブエージェントの起動を記録する（冒頭の注釈）。役割かモデルが手順に合わない起動は拒否する。"""
     # サブエージェントの中のツールの呼び出しには agent_id がある。指揮役の起動のみを数える。
     if input_data.get("agent_id"):
         return {}
-    model = (input_data.get("tool_input") or {}).get("model")
-    if not isinstance(model, str) or not model:
+    tool_input = input_data.get("tool_input") or {}
+    description = tool_input.get("description")
+    model = tool_input.get("model")
+    # 先頭の空白は除いて役割の名前と照合する。
+    description = description.strip() if isinstance(description, str) else ""
+    model = model if isinstance(model, str) else ""
+    # ログは公開されるため、トークンを除去してから出力する。
+    shown = redact(f"{description or '(none)'} ({model or '(none)'})")
+    reason = agent_launches.check(description, model)
+    if reason:
+        print(f"refused an agent: {shown}", flush=True)
         return {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
                 "permissionDecision": "deny",
-                "permissionDecisionReason": (
-                    "Set the `model` parameter to the model the procedure names for this agent "
-                    "(haiku, sonnet or opus), then launch it again."
-                ),
+                "permissionDecisionReason": reason,
             }
         }
-    agent_launches.record(model)
-    print(f"launched a {model} agent", flush=True)
+    print(f"launched an agent: {shown}", flush=True)
     return {}
 
 
