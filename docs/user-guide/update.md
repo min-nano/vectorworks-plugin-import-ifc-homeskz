@@ -5,8 +5,15 @@
 プラグイン自身が、ネイティブのダイアログでアップデートを扱います（ターミナルを開く必要は
 ありません）。**確認するきっかけは 2 つ**です。
 
-**cli（`vw2026 install`）で入れた場合は、cli で更新します**（`vw2026 install min-nano-ifc-import@latest`。
-[インストール](install.md)の「cli で入れる」）。そのときは「アップデータを確認」は更新せずにこのコマンドを案内し、
+**cli（`vw2026 install`）で入れた場合は、cli で更新します**（[インストール](install.md)の「cli で入れる」）。
+min-nano のレジストリは cli の既定のレジストリではないので、入れたときと同じ URL を渡します。
+
+```sh
+vw2026 install min-nano-ifc-import@latest --registry https://raw.githubusercontent.com/min-nano/vectorworks-plugin-command-line-interface/main/registry/vw2026.json
+```
+
+Vectorworks 2025 では `vw2025` と `vw2025.json` に置き換えます。`VW2026_REGISTRY` を設定してあれば `--registry` は
+省けます。そのときは「アップデータを確認」は更新せずにこのコマンドを案内し、
 取り込みコマンドの実行時には確認しません。
 
 ## 1. コマンド「アップデータを確認」

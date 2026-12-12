@@ -43,7 +43,10 @@
   2025 は `vw2025-install.json`）があり、その中身が CLI の書いたもの（`record_version` を持つ）なら、何も
   インストールしません（`IUpdaterHost::CliInstaller`・`UpdaterParse::IsCliInstallRecord`）。
   - メニュー「アップデータを確認」（`Manual`）では、CLI で更新するよう案内します
-    （`vw2026 install min-nano-ifc-import@latest`）。
+    （`vw2026 install min-nano-ifc-import@latest --registry <min-nano のレジストリの URL>`。2025 は `vw2025` と
+    `vw2025.json`）。本プラグインは CLI の既定のレジストリに載せない（CLI #135）ので、`--registry` を付けないと
+    `in no registry (looked in: default)` で失敗する（#243）。URL はインストールの案内と一字一句同じにする
+    （CLI はインストールの記録の `registry` と同一の文字列を更新で求める）。
   - 取り込みコマンドの頭の確認（`Silent`）では、何も表示せずに取り込みへ進みます。
 - 以前、CLI のツールを実機で試すために手で置いた空の記録（`{}`。[CLI の提供者](../../dev-notes/design/cli-provider.md)）は
   CLI の記録ではないので、自前のアップデータはこれまでどおり動きます。
