@@ -60,7 +60,11 @@ PR が変更したファイルのディレクトリとその上位にあるも�
 指揮役（メインのエージェント。MODEL）は Sonnet とする。レビューの判断を担うのは手順が Haiku / Sonnet /
 Opus と指定するサブエージェントであり、指揮役が行うのは手順の進行・結果の集約・コメントの清書のみである
 ため。Agent ツールでモデルを指定せずに起動したサブエージェントは指揮役のモデルで動作するので、手順の
-指定するモデルを必ず指定させる。
+指定するモデルを必ず指定させる。Sonnet の指揮役は、変更が小さいと判断するとサブエージェントを起動せずに
+自身で差分を読んで結論を出すことがあったため（手順の 4 を省略した「指摘なし」は、手順の通りに確認した
+結果ではない）、指揮役のサブエージェントの起動をフック（PreToolUse）で記録し、手順の 3 と 4 の担当（Sonnet
+を 3 つと Opus を 2 つ）が起動されるまではコメントのツールが投稿を受け付けない（AgentLaunches）。モデルを指定
+しない起動もフックが拒否する。
 
 再レビュー（前回の判定から head が変化した場合）では、PREVIOUS_SHA（前回の判定を出した時点の head）と
 HEAD_SHA を受け取り、再レビューで変更する点（前回からの変更のみを確認する・前回の指摘が残っていないか
@@ -85,6 +89,7 @@ from typing import Any
 from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
+    HookMatcher,
     ResultMessage,
     TextBlock,
     ToolUseBlock,
@@ -155,6 +160,39 @@ inline_comments: list[dict[str, Any]] = []
 summary_comments: list[dict[str, Any]] = []
 # 集めた本文から除去するトークン（取得した OIDC トークンも加える）。
 secrets: set[str] = {GITHUB_TOKEN, OIDC_REQUEST_TOKEN, OAUTH_TOKEN}
+
+
+# 手順の 3 と 4 が起動するサブエージェントのモデルごとの数（AgentLaunches）。手順の 3 は Sonnet を 1 つ、
+# 4 は Sonnet（CLAUDE.md の確認）と Opus（バグの確認）を 2 つずつ起動する。
+REQUIRED_AGENTS = {"sonnet": 3, "opus": 2}
+
+
+class AgentLaunches:
+    """指揮役が起動したサブエージェントのモデルごとの数（冒頭の注釈）。
+
+    手順の 5（Opus / Sonnet）の起動も数えるが、5 は 4 の指摘を確認するものであり、4 を省略すれば
+    起動されないため、4 を省略したまま条件を満たすことは無い。
+    """
+
+    def __init__(self) -> None:
+        self.counts: dict[str, int] = {}
+
+    def record(self, model: str) -> None:
+        # 別名（sonnet）と完全な ID（claude-sonnet-…）のいずれも受け付ける。
+        for family in REQUIRED_AGENTS:
+            if family in model.lower():
+                self.counts[family] = self.counts.get(family, 0) + 1
+
+    def missing(self) -> str:
+        """足りない起動の説明。足りていれば空文字列。"""
+        return ", ".join(
+            f"{need - self.counts.get(family, 0)} more {family}"
+            for family, need in REQUIRED_AGENTS.items()
+            if self.counts.get(family, 0) < need
+        )
+
+
+agent_launches = AgentLaunches()
 
 # --- HTTP ----------------------------------------------------------------------------------------
 
@@ -309,6 +347,24 @@ def text_result(text: str, is_error: bool = False) -> dict[str, Any]:
     return result
 
 
+def not_reviewed_yet() -> dict[str, Any] | None:
+    """手順の 3 と 4 の担当が起動されていなければ、投稿を拒否する結果（冒頭の注釈）。起動されていれば None。"""
+    missing = agent_launches.missing()
+    if not missing:
+        return None
+    print(
+        f"refused a comment: the step 3 and 4 agents have not been launched ({missing})", flush=True
+    )
+    return text_result(
+        "Not posted: the review has not followed the procedure. Launch the step 3 summary agent "
+        "(model sonnet) and the four step 4 review agents with the Agent tool (two with model "
+        "sonnet for CLAUDE.md compliance, two with model opus for bugs; still needed: "
+        f"{missing}), then run step 5 on what they report, before posting any comment. Do not "
+        "review the diff yourself instead.",
+        is_error=True,
+    )
+
+
 @tool(
     "create_inline_comment",
     "Create an inline comment on a specific line or lines in a PR file",
@@ -317,6 +373,8 @@ def text_result(text: str, is_error: bool = False) -> dict[str, Any]:
 async def create_inline_comment(args: dict[str, Any]) -> dict[str, Any]:
     if args.get("confirmed") is False:
         return text_result("Not posted (confirmed=false).")
+    if refused := not_reviewed_yet():
+        return refused
     line = args.get("line")
     # bool は int の派生であるため、明示的に除く。
     if isinstance(line, bool) or not isinstance(line, int) or line < 1:
@@ -386,6 +444,8 @@ async def create_summary_comment(args: dict[str, Any]) -> dict[str, Any]:
         return text_result(
             "Error: 'body' must be a string and 'issues_found' must be a boolean", is_error=True
         )
+    if refused := not_reviewed_yet():
+        return refused
     summary_comments.append({"body": args["body"], "issues_found": args["issues_found"]})
     write_results(False)
     print("collected a summary comment", flush=True)
@@ -513,12 +573,16 @@ def procedure() -> str:
     return re.sub(r"\A---\n.*?\n---\n", "", command, flags=re.DOTALL).strip()
 
 
-# 指揮役を Sonnet で動作させるため、サブエージェントのモデルを手順の指定の通りに指定させる（冒頭の注釈）。
+# 指揮役を Sonnet で動作させるため、サブエージェントのモデルを手順の指定の通りに指定させ、サブエージェントを
+# 起動する段を省略させない（冒頭の注釈）。
 ORCHESTRATION = (
     "You are the orchestrator and run on a smaller model than some of the subagents need. Launch "
     "every subagent with the Agent tool's `model` parameter set to the model the procedure names "
     "for it (haiku, sonnet or opus). Never leave it unset: a subagent launched without it runs on "
-    "your model instead of the one the procedure names."
+    "your model instead of the one the procedure names. Run steps 3, 4 and 5 with subagents as "
+    "the procedure says, however small or obviously correct the change looks: do not read the "
+    "diff and decide on the findings yourself instead. The comment tools refuse to post until the "
+    "step 3 agent (sonnet) and the four step 4 agents (two sonnet, two opus) have been launched."
 )
 
 # PR の説明を囲む区切り。説明の中に終わりの区切りがあっても囲みを抜けないよう、説明からは除去する。
@@ -849,6 +913,30 @@ async def main() -> int:
     return 0 if ok else 1
 
 
+async def record_agent_launch(
+    input_data: Any, tool_use_id: str | None, context: Any
+) -> dict[str, Any]:
+    """指揮役のサブエージェントの起動を記録する（冒頭の注釈）。モデルを指定しない起動は拒否する。"""
+    # サブエージェントの中のツールの呼び出しには agent_id がある。指揮役の起動のみを数える。
+    if input_data.get("agent_id"):
+        return {}
+    model = (input_data.get("tool_input") or {}).get("model")
+    if not isinstance(model, str) or not model:
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": (
+                    "Set the `model` parameter to the model the procedure names for this agent "
+                    "(haiku, sonnet or opus), then launch it again."
+                ),
+            }
+        }
+    agent_launches.record(model)
+    print(f"launched a {model} agent", flush=True)
+    return {}
+
+
 def review_options(token_dir: Path, env: dict[str, str]) -> ClaudeAgentOptions:
     """Claude の実行の設定。env は CLI に渡す認証（WIF のトークンのファイル・OAuth トークン）。"""
     # サブエージェントの起動と、ワークスペースの中の読み取りと、このスクリプトのツール（コメントを集める
@@ -880,6 +968,9 @@ def review_options(token_dir: Path, env: dict[str, str]) -> ClaudeAgentOptions:
             ),
         },
         allowed_tools=allowed_tools,
+        hooks={
+            "PreToolUse": [HookMatcher(matcher="Agent|Task", hooks=[record_agent_launch])],
+        },
         # 読み取りはワークスペースの中に限るが（allowed_tools）、念のため、OIDC トークンのファイルと、
         # プロセスの環境（/proc の environ。除去する前の値と、やり直す場合の OAuth トークンがある）も
         # 明示的に拒否する（絶対パスは // で始めて指定する）。シェルは使用させない（git は引数を検証する
@@ -955,6 +1046,7 @@ async def review() -> bool:
     print("the API credit balance is too low; retrying the review with the OAuth token", flush=True)
     inline_comments.clear()
     summary_comments.clear()
+    agent_launches.counts.clear()
     for name in WIF_VARIABLES:
         os.environ.pop(name, None)
     ok, _ = await run(prompt, review_options(token_dir, {"CLAUDE_CODE_OAUTH_TOKEN": OAUTH_TOKEN}))
