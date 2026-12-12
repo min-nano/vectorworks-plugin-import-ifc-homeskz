@@ -38,8 +38,8 @@
 | --- | --- |
 | [継続的インテグレーション（CI）](development/ci/README.md) | 起点の `ci.yml` と必須のチェック（`result`）・`build.yml` のジョブとリリース（stable / dev）・dev プレリリースの片付け・stable の取りこぼし検知・手動ディスパッチを持つワークフロー |
 | [カバレッジレポート](development/ci/coverage.md) | `test` / `coverage` ジョブ・差分カバレッジ・しきい値 |
-| [自動レビュー（`review.yml`）](development/ci/pr-review.md) | 実行の条件・判定・再レビュー・安全性・以前の `pr-review.yml` との違い |
-| [自動レビューの初回の設定](development/ci/pr-review-setup.md) | Claude Console の WIF・リポジトリ変数・Approve の許可・必須のチェック（`result`）・利用の上限 |
+| [自動レビュー（`review.yml`）](development/ci/pr-review.md) | 費用・実行の条件・判定・再レビュー・安全性・以前の `pr-review.yml` との違い |
+| [自動レビューの初回の設定](development/ci/pr-review-setup.md) | Claude Console の WIF・リポジトリ変数・Approve の許可・必須のチェック（`result`）・OAuth トークン（任意）・利用の上限 |
 | [CI の完了待ち（`scripts/ci-wait.sh`）](development/ci/ci-wait.md) | 待ち方・`conclusion` の一覧・CI が始まらないときに疑う順序 |
 | [CI デバッグ（`ci-debug.yml`）](development/ci/ci-debug.md) | 起動と待機・モード・結果の読み方 |
 

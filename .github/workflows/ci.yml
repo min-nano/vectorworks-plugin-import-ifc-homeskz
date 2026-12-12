@@ -88,3 +88,6 @@ jobs:
       id-token: write
     with:
       checks: ${{ needs.result.result == 'success' && 'passed' || 'failed' }}
+    # 渡す Secret は review.yml が使用するもののみとする（inherit にしない）。
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
