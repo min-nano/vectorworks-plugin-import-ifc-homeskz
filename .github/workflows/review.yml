@@ -8,6 +8,10 @@ on:
       checks:
         type: string
         required: true
+    # API のクレジットが不足した場合に使用する OAuth トークン（任意。docs/development/ci/pr-review.md「費用」）。
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
 
 # 既定は setup ジョブに必要な最小限とする。review ジョブは PR・issue の読み取りのために
 # pull-requests: read・issues: read を、Anthropic への WIF のために id-token: write を追加で持つ（PR への
@@ -36,9 +40,11 @@ permissions:
 #       このジョブが失敗しているのは、レビューが最後まで終了しなかった（その場合は Request changes を
 #       出してある）か、判定を出せなかったことを示し、テストの失敗を示すものではない。
 #
-# レビューと書き込みを分けるのは、Claude が PR のコメント（公開リポジトリでは誰でも書き込める）を
-# 読み取るためである。その内容に誘導されても、review ジョブは PR に書き込めず、その GITHUB_TOKEN は
-# 読み取りの権限のみで、ジョブの終了とともに失効する（verdict ジョブが投稿する時点では使用できない）。
+# Claude には GitHub を読み取らせない（PR のコメントや issue は、公開リポジトリでは誰でも書き込める）。
+# レビューに必要な PR のタイトルと説明・前回までの指摘は review.py が取得して指示に含める。レビューと
+# 書き込みを分けるのは、それでも Claude が誘導された場合に備えるためである。review ジョブは PR に
+# 書き込めず、その GITHUB_TOKEN は読み取りの権限のみで、ジョブの終了とともに失効する（verdict ジョブが
+# 投稿する時点では使用できない）。
 jobs:
   setup:
     runs-on: ubuntu-latest
@@ -72,7 +78,8 @@ jobs:
     # プラグインは Claude Agent SDK で実行する（claude-code-action は Max / Team プランに付属する API
     # クレジットの対象外であるため使用しない）。API は Claude Platform を Workload Identity Federation
     # （WIF）で使用する。GitHub の OIDC トークンを短命の Anthropic のトークンに交換するため、API キー
-    # （Secrets）を持たない。コメントと判定は verdict ジョブが GITHUB_TOKEN（github-actions[bot]）の
+    # を持たない。API のクレジットが不足した場合に限り、Secret の CLAUDE_CODE_OAUTH_TOKEN（設定されて
+    # いれば）でやり直す。コメントと判定は verdict ジョブが GITHUB_TOKEN（github-actions[bot]）の
     # 名義で付与する。
     #
     # 下書きの間はレビューしない。
@@ -255,6 +262,10 @@ jobs:
           ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
           # ルールが 1 つのワークスペースのみを対象とする場合は空でよい。
           ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          # API のクレジットが不足した場合にのみ使用する（未設定ならば空）。CLI は OAuth トークンを WIF
+          # より優先するため、CLI が読み取る名前（CLAUDE_CODE_OAUTH_TOKEN）では渡さない。review.py が
+          # 起動時に環境から除去し、やり直す場合にのみ CLI に渡す。
+          CLAUDE_REVIEW_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_URL: ${{ github.event.pull_request.html_url }}

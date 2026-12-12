@@ -70,10 +70,23 @@ requests」** を有効にします。無効の場合は Approve の段でジョ
 （`build-mac`・`clang-tidy`・`test` など）を外し、`result` を登録します（[CI](README.md)「起点（`ci.yml`）と
 必須のチェック」）。以前の名前のまま残すと、どの PR も必須のチェックが揃わずマージできません。
 
-## 5. 以前の自動レビューのシークレットを削除する
+## 5. クレジットが不足した場合の OAuth トークンを登録する（任意）
 
-以前の `pr-review.yml`（`anthropics/claude-code-action`）が使っていたリポジトリシークレット
-`CLAUDE_CODE_OAUTH_TOKEN` は使いません。Settings → Secrets and variables → Actions → **Secrets** から削除します。
+API のクレジットが不足した場合に、レビューを OAuth トークンでやり直させるためのものです（[自動レビュー](pr-review.md)
+「費用」）。登録しなければ、クレジットが不足した時点でレビューが失敗します。
+
+1. Claude のサブスクリプションのアカウントでサインインした手元の計算機で `claude setup-token` を実行し、表示された
+   トークン（有効期間は 1 年）を控えます。
+2. Settings → Secrets and variables → Actions → **Secrets** に `CLAUDE_CODE_OAUTH_TOKEN` として登録します。
+
+```sh
+gh secret set CLAUDE_CODE_OAUTH_TOKEN -R min-nano/vectorworks-plugin-import-ifc-homeskz
+```
+
+- 以前の `pr-review.yml`（`anthropics/claude-code-action`）も同じ名前のシークレットを使っていました。それが残って
+  いる場合は、有効期限が切れていないかを確認し、切れていれば登録し直します。
+- トークンの利用は、作成した人のサブスクリプションの利用の枠を消費します。本リポジトリに push できる者は Secret を
+  読み出せるため、協力者に push の権限を与える前に対策が必要です（[自動レビュー](pr-review.md)「安全性」）。
 
 ## 6. 利用の上限を設定する（推奨）
 
