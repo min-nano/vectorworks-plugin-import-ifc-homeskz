@@ -46,8 +46,10 @@ vw2026 install min-nano-ifc-import@latest
 ```
 
 - Vectorworks 2025 では `VW2025_REGISTRY`・`vw2025.json`・`vw2025` に置き換えます。
-- **cli で入れたものは cli で更新します**（`vw2026 install min-nano-ifc-import@latest`）。メニュー「アップデータを
-  確認」は更新せず、このコマンドを案内します（[アップデート](update.md)）。
+- **cli で入れたものは cli で更新します。** 更新でも同じ URL のレジストリを渡します（上の `VW2026_REGISTRY` を
+  設定してあればそのまま `vw2026 install min-nano-ifc-import@latest`）。cli はインストールしたときの URL を記録し、
+  更新では一字一句同じ URL を求めるので、URL は書き換えずに上のものを使います。メニュー「アップデータを確認」は
+  更新せず、`--registry` で URL を渡す形のコマンドを案内します（[アップデート](update.md)）。
 - 上の「インストーラで入れる」で既に入れている場合は、cli は同じ名前のフォルダを上書きしません。先にアンインストーラ
   （下記「インストーラの詳細」の `vw-uninstall`）で取り除いてから実行します。
 

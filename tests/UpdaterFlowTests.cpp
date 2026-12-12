@@ -942,7 +942,10 @@ TEST(stable_manual_check_defers_to_cli_when_installed_by_cli)
 	CHECK_EQ(h.informs.size(), 1u);
 	CHECK_EQ(h.informs[0][0],
 			 std::string("みんなの IFC 取り込みは vw2026 でインストールされています。"));
-	CHECK(h.informs[0][1].find("vw2026 install min-nano-ifc-import@latest") != std::string::npos);
+	CHECK(h.informs[0][1].find("vw2026 install min-nano-ifc-import@latest --registry "
+							   "https://raw.githubusercontent.com/min-nano/"
+							   "vectorworks-plugin-command-line-interface/main/registry/"
+							   "vw2026.json") != std::string::npos);
 	CHECK_EQ(h.askCount, 0);
 }
 
@@ -964,7 +967,10 @@ TEST(dev_checks_defer_to_cli_when_installed_by_cli)
 	CHECK(h.scriptCalls.empty());
 	CHECK_EQ(h.pickCount, 0);
 	CHECK_EQ(h.informs.size(), 1u);
-	CHECK(h.informs[0][1].find("vw2025 install min-nano-ifc-import@latest") != std::string::npos);
+	CHECK(h.informs[0][1].find("vw2025 install min-nano-ifc-import@latest --registry "
+							   "https://raw.githubusercontent.com/min-nano/"
+							   "vectorworks-plugin-command-line-interface/main/registry/"
+							   "vw2025.json") != std::string::npos);
 
 	FakeHost s;
 	s.cliInstaller = "vw2026";

@@ -34,6 +34,16 @@ namespace HomeskzIfcImport
 		constexpr const char* kPluginName = "min-nano-ifc-import";
 		constexpr const char* kStableDisplayName = "みんなの IFC 取り込み";
 
+		// **cli で更新するときに渡す min-nano のレジストリの URL**（末尾に `<cli>.json` を付ける。
+		// 2026 は `vw2026.json`、2025 は `vw2025.json`）。本プラグインは cli の既定のレジストリには
+		// 載っておらず、こちらにだけあるので、`--registry` を付けないと cli は名前を見つけられない
+		// （`in no registry`。issue #243）。cli はインストールの記録に渡された URL を文字列のまま残し、
+		// 更新では同一の文字列を要求するので、インストールの案内（docs/user-guide/install.md）と
+		// 一字一句同じ URL にする（cli の docs/registry.md「min-nano のレジストリ」。URL は変えない）。
+		constexpr const char* kMinNanoRegistryBase =
+			"https://raw.githubusercontent.com/min-nano/vectorworks-plugin-command-line-interface/"
+			"main/registry/";
+
 		// Run the bundled installer for one plug-in via the host. Returns true on
 		// success; fills errorOut with the script's message (or a fallback) on
 		// failure. The "could not start" wording is kept here, next to the flow,
@@ -183,7 +193,8 @@ namespace HomeskzIfcImport
 								" でインストールされています。",
 							"更新は Vectorworks を終了してから、次のコマンドで行ってください"
 							"（開発版は @ の後にタグを指定します）。\n" +
-								cli + " install " + kPluginName + "@latest");
+								cli + " install " + kPluginName + "@latest --registry " +
+								kMinNanoRegistryBase + cli + ".json");
 			return true;
 		}
 	} // namespace
