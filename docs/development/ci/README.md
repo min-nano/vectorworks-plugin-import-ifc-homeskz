@@ -23,8 +23,12 @@
 - PR では `result` の後に自動レビュー（`review.yml`）を呼び出します（`needs`）。ワークフローを
   跨ぐ `needs` は書けないので、レビューを検査・テスト・ビルドの後に置くために 1 つの
   ワークフローにまとめています（[自動レビュー](pr-review.md)）。
-- `codeql.yml` は週次のスケジュールでも走り、コードスキャンのルールで扱われるので、
-  `ci.yml` には含めません。
+- **CodeQL はワークフローを持たず、リポジトリ設定の既定のセットアップ**（Settings →
+  Code security → CodeQL analysis → Default）**で走らせます。** 言語の検出・クエリの更新・
+  スケジュールを GitHub に任せ、ワークフローと固定した Action の版を保守しないためです。
+  結果はコードスキャンのルール（ルールセット `Default` の「Require code scanning results」）で
+  扱われ、`result` とは別に PR のマージを止めます。既定のセットアップを有効にしている間は
+  ワークフローからの CodeQL の結果を受け付けないので、`codeql.yml` を書き戻さないでください。
 - PR では、既定の 3 つのイベント（`opened`・`synchronize`・`reopened`）に `ready_for_review`
   を加えています。下書きからレビュー準備完了へ変えると、検査・テスト・ビルドを実行し直して
   からレビューします（dev プレリリースも公開し直されます）。
@@ -134,7 +138,7 @@ PR も、マージ ref が新しい `main` に対して再生成された時点�
 ## 手動ディスパッチ（`workflow_dispatch`）を持つワークフロー
 
 「Run workflow」ボタンは**必要なものにだけ**付けています。PR とマージで自動的に走る
-`ci.yml` と `codeql.yml` は手動起動する用途が無く、失敗した
+`ci.yml` は手動起動する用途が無く、失敗した
 実行を回し直したいだけなら Actions 画面の **Re-run** で足りるためディスパッチを持ちません。
 `lint.yml` / `test.yml` / `build.yml` / `review.yml` は `workflow_call` だけを持ち、単独では起動しません
 （`build.yml` は `ci.yml` と `stable-release-healthcheck.yml` から、他は `ci.yml` から呼ばれます）。
@@ -145,6 +149,5 @@ PR も、マージ ref が新しい `main` に対して再生成された時点�
 | `ci-debug.yml` | あり（専用） | 手動ディスパッチ**のみ**で起動する調査用ワークフロー |
 | `lint.yml` / `test.yml` / `build.yml` / `review.yml` | なし | `ci.yml`（`build.yml` は `stable-release-healthcheck.yml` からも）に呼ばれる（`workflow_call`） |
 | `ci.yml` | なし | push / PR で自動的に走る（失敗の回し直しは Re-run） |
-| `codeql.yml` | なし | push / PR と週次スケジュールで自動的に走る |
 | `cleanup-dev-release.yml` | なし | PR のクローズ（`pull_request` の `closed`）専用 |
 | `review-draft.yml` | なし | 下書きに戻した・下書きへ push したときに、自動レビューの以前の Approve を取り下げる |
