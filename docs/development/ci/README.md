@@ -29,6 +29,8 @@
   結果はコードスキャンのルール（ルールセット `Default` の「Require code scanning results」）で
   扱われ、`result` とは別に PR のマージを止めます。既定のセットアップを有効にしている間は
   ワークフローからの CodeQL の結果を受け付けないので、`codeql.yml` を書き戻さないでください。
+  既定のセットアップは PR の push（`opened`・`synchronize`）で走るので、有効にする前から
+  開いていた PR は、次の push まで CodeQL の結果待ちになりマージできません。
 - PR では、既定の 3 つのイベント（`opened`・`synchronize`・`reopened`）に `ready_for_review`
   を加えています。下書きからレビュー準備完了へ変えると、検査・テスト・ビルドを実行し直して
   からレビューします（dev プレリリースも公開し直されます）。
