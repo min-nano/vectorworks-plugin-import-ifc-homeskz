@@ -202,7 +202,6 @@ PSScriptAnalyzerSettings.psd1  PowerShell 静的解析（PSScriptAnalyzer）の�
                             リリース（main=stable / PR=dev）を公開する
 .github/workflows/test.yml  CI: 無 SDK の単体テスト（ASan+UBSan）とカバレッジ
 .github/workflows/lint.yml  CI: ソース／非ソースを問わずコーディング規則を強制
-.github/workflows/codeql.yml            CI: CodeQL による静的解析（週次＋PR）
 .github/workflows/review.yml CI: PR を Claude にレビューさせ、判定（Approve /
                             Request changes）を出す（scripts/review/ を使う）
 .github/workflows/review-draft.yml  下書きの PR に残った自動レビューの Approve を取り下げる
